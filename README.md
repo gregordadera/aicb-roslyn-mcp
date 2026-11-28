@@ -44,6 +44,15 @@ Restart your coding agent and ask it to call `server_info`: the answer names the
 AICB version. Details: [Install](#install), [Connect a coding agent](#connect-a-coding-agent)
 and the [getting started guide](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/GETTING-STARTED.md).
 
+## See your solution as a city: CodeCivitas
+
+[CodeCivitas](https://github.com/gregordadera/CodeCivitas) turns the map AICB builds into a city you can walk
+through: projects become towns, namespaces districts, types buildings. Your coding agent guides you through it, and
+every building leads to the real code. It is free and open source; the first preview (0.1) comes on
+**Friday, December 4, 2026**.
+
+[![CodeCivitas: a C# solution as a city, by day and night, with lenses and the code beside it](docs/assets/codecivitas.jpg)](https://github.com/gregordadera/CodeCivitas)
+
 ## Know the impact before the edit
 
 Ask your coding agent:
