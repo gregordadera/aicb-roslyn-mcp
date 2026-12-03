@@ -736,7 +736,7 @@ Re-analyze the session's solution after YOUR code edits - call it once you have 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `sessionId` | string | yes | The absolute .sln/.slnx/.slnf path of the solution (recommended: it names the same session in every server process, and is analyzed on first use), or a session_id returned by analyze_solution. |
-| `force` | boolean |  | Re-analyze even when no source file has changed. Use it after a restore/build that was meant to repair unresolved references - those live in build output the file-set hash does not cover, so an ordinary call can legitimately answer 'unchanged'. Costs a full MSBuild reload; leave false for the normal after-an-edit refresh. |
+| `force` | boolean |  | Re-analyze even when no source file has changed. Use it after a restore/build that was meant to repair unresolved references - those live in build output that check does not cover, so an ordinary call can legitimately answer 'unchanged'. Costs a full MSBuild reload; leave false for the normal after-an-edit refresh. |
 
 ### resolve_injection
 
