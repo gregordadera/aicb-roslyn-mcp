@@ -12,8 +12,7 @@ that reach a user, so it is the set of components that actually ship rather than
 hand-kept list. Licence, copyright and author of each entry are the package author's
 own metadata, reproduced unchanged.
 
-  Regenerate:  node Spec/Erweiterungen/tools/thirdpartynotices.mjs .
-  Verify:      node Spec/Erweiterungen/tools/thirdpartynotices.mjs . --check
+This file is generated. Do not edit it by hand.
 
 This file carries no date and no product version on purpose. A stamp would change on
 every run, and then a diff could no longer answer the only question it is here for:

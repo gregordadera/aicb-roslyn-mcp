@@ -54,6 +54,7 @@ released.
 - It listens only on a local channel of the current user, never on the network, and ends by itself after its last client left (`--idle-exit-minutes`, default 10). A solution no connection uses any more is unloaded after `--unclaimed-minutes` (default 15). `aicb serve --status` shows whether it runs and its connections; `--stop` stops it.
 - Each connection keeps its own tool set, MCP profile and config database, and relative paths in its tool arguments are read against the client's folder. `close_session` ends only the caller's use while others still use the solution (`otherConnections`).
 - The shared server is tested on Windows.
+- The desktop app's notes on MCP servers say that one server per agent session is the default and a shared one is the alternative.
 
 ### Code notes: code that is unused on purpose
 
