@@ -29,7 +29,7 @@ released.
 **After updating:**
 
 - **Saved data.** Snapshots and saved sessions written by an earlier version are analyzed again the first time they are reused. The first load of each solution runs a full design-time build again, because stored load results of earlier versions are not reused. There is no change to the local aicb database.
-- **MSBuild.** The tool, the installer and the desktop app no longer ship their own copy of two MSBuild assemblies; MSBuild always comes from the installed .NET SDK. When `DOTNET_ROOT` holds only SDKs newer than the runtime aicb runs on, aicb uses the newest SDK it can load from the other .NET installations it finds, and `aicb mcp` and `aicb serve` print one `info:` line naming it.
+- **MSBuild.** The tool, the installer and the desktop app no longer ship their own copy of two MSBuild assemblies; MSBuild always comes from the machine: the installed .NET SDK, or Visual Studio's for the desktop app. When `DOTNET_ROOT` holds only SDKs newer than the runtime aicb runs on, aicb uses the newest SDK it can load from the other .NET installations it finds, and `aicb mcp` and `aicb serve` print one `info:` line naming it.
 - **`.aicb.json`.** aicb writes the file as UTF-8 without a byte order mark. Editing it makes the session stale, and the next refresh reads it again.
 - **Agent skills.** The `aicb-code-review`, `aicb-csharp-context`, `aicb-usage-check` and `aicb-smoke-test` skills changed. The automatic skill sync updates installed copies; `aicb skills sync` does it by hand. No `aicb init --force` is needed.
 
@@ -124,7 +124,7 @@ released.
 - `get_diagnostics` names projects whose restore is outdated (`staleRestore`), classic `packages.config` projects with missing packages and the restore that works for them, projects that ask for a C# language version the analysis compiler does not know, and a load that ran with another SDK than the solution's `global.json` asks for. When the requested SDK is not installed, the advice lists the installed ones.
 - A call that joins a load another call already started waits for it like the starter does, instead of giving up after `AICB_MCP_LOAD_WAIT_MS`.
 - A client that cancels `list_insights`, `batch` or `measure` stops the work.
-- Every scoped tool accepts a type's full name as `scope` (`MyApp.Orders.Reader` selects that type and its nested types).
+- Tools whose `scope` is a namespace prefix also accept a type's full name (`MyApp.Orders.Reader` selects that type and its nested types).
 
 ### Smaller and clearer answers
 
