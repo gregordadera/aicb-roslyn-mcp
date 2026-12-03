@@ -138,6 +138,11 @@ Two agents connected to different server processes therefore never race on one
 in-memory graph. They can still work on the same source tree, so each process
 refreshes after relevant saved edits.
 
+With `aicb mcp --shared` several agents use one shared `aicb serve` process instead:
+it loads each solution once for all of them, and each connection keeps its own tool
+set, profile and configuration database. A loaded solution is released some minutes
+after the last connection stops using it.
+
 ## How does AICB choose context for an agent?
 
 The task-oriented tools start from explicit evidence rather than sending the whole

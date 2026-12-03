@@ -8,7 +8,7 @@ This chapter is the reference for the desktop app's error behavior: what to chec
 
 ### What the app needs
 
-The desktop app is self-contained - no .NET *runtime* is required to start it. Analysis is different: opening a solution runs MSBuild to resolve references, exactly like `dotnet build` does, so the machine needs a **.NET SDK or a Visual Studio installation** with the `.NET desktop development` or `MSBuild Tools` workload. The app checks this before anything else and refuses to start without it (see "MSBuild not found" below). Only analyze solutions you trust, because loading one executes its build logic.
+The desktop app is self-contained - no .NET *runtime* is required to start it. Analysis is different: opening a solution runs MSBuild to resolve references, exactly like `dotnet build` does, so the machine needs a **.NET SDK or a Visual Studio installation** with the `.NET desktop development` or `MSBuild Tools` workload. The app ships no MSBuild of its own; it always uses the installed one. The app checks this before anything else and refuses to start without it (see "MSBuild not found" below). Only analyze solutions you trust, because loading one executes its build logic.
 
 The desktop app comes in two forms:
 
@@ -356,7 +356,7 @@ If the recovery check itself fails, a warning dialog titled `Crash recovery` app
 
 **Cause.** Roslyn load problems - an unsupported project type, a broken project file, a missing target framework - are reported as warnings to the log, not to the interface. The affected project quietly drops out of the analysis.
 
-**What to do.** Look for `[Workspace]` lines in `aicb.log`. Fix the project so it loads (the same way it would have to load for `dotnet build`), then reload the solution. If the solution defines no `Any CPU` platform and AICB did not load it at the platform it builds at, name that platform in the `designTimeBuildPlatform` key of its `<SolutionName>.aicb.json` file (see Step 3 in "Configuring AICB for a team") and reload. Answer `Yes` when the reload asks whether to re-analyze anyway: the file is not counted as a code change.
+**What to do.** Look for `[Workspace]` lines in `aicb.log`. Fix the project so it loads (the same way it would have to load for `dotnet build`), then reload the solution. If the solution defines no `Any CPU` platform and AICB did not load it at the platform it builds at, name that platform in the `designTimeBuildPlatform` key of its `<SolutionName>.aicb.json` file (see Step 3 in "Configuring AICB for a team") and reload. An edit of that file counts as a change, so the reload analyzes again without asking.
 
 Two further causes leave symbols out without a message in the app. A git submodule that was never initialized leaves an empty folder, so the sources a project compiles from it are missing: run `git submodule update --init` in the repository root and reload. A file that a pre-build step or a code generator writes is missing when that step has not run: build the solution once and reload. The MCP tool `get_diagnostics` names both cases (`uninitializedSubmodules`, `missingCompileItems`).
 

@@ -1,6 +1,6 @@
 # AICB - MCP Server
 
-The complete reference, one file per chapter. Describes AICB V0.5.530.1.
+The complete reference, one file per chapter. Describes AICB V0.5.600.1.
 
 The same text as one printable document: [AICB-MCP-Server.pdf](AICB-MCP-Server.pdf).
 
@@ -10,11 +10,12 @@ The same text as one printable document: [AICB-MCP-Server.pdf](AICB-MCP-Server.p
     - [1.1 What the MCP server is](01-overview-and-connecting-a-client.md#11-what-the-mcp-server-is)
     - [1.2 Starting the server: `aicb mcp`](01-overview-and-connecting-a-client.md#12-starting-the-server-aicb-mcp)
     - [1.3 The stdio channel](01-overview-and-connecting-a-client.md#13-the-stdio-channel)
-    - [1.4 Connecting a client](01-overview-and-connecting-a-client.md#14-connecting-a-client)
-    - [1.5 Clients and protocol revisions](01-overview-and-connecting-a-client.md#15-clients-and-protocol-revisions)
-    - [1.6 Server identity and handshake metadata](01-overview-and-connecting-a-client.md#16-server-identity-and-handshake-metadata)
-    - [1.7 What your agent reads at the handshake](01-overview-and-connecting-a-client.md#17-what-your-agent-reads-at-the-handshake)
-    - [1.8 Unknown arguments are disclosed, not rejected](01-overview-and-connecting-a-client.md#18-unknown-arguments-are-disclosed-not-rejected)
+    - [1.4 One shared server for several clients: `aicb serve`](01-overview-and-connecting-a-client.md#14-one-shared-server-for-several-clients-aicb-serve)
+    - [1.5 Connecting a client](01-overview-and-connecting-a-client.md#15-connecting-a-client)
+    - [1.6 Clients and protocol revisions](01-overview-and-connecting-a-client.md#16-clients-and-protocol-revisions)
+    - [1.7 Server identity and handshake metadata](01-overview-and-connecting-a-client.md#17-server-identity-and-handshake-metadata)
+    - [1.8 What your agent reads at the handshake](01-overview-and-connecting-a-client.md#18-what-your-agent-reads-at-the-handshake)
+    - [1.9 Unknown arguments are disclosed, not rejected](01-overview-and-connecting-a-client.md#19-unknown-arguments-are-disclosed-not-rejected)
 2. [Setting up an agent: aicb init](02-setting-up-an-agent-aicb-init.md)
     - [2.1 What it writes at a glance](02-setting-up-an-agent-aicb-init.md#21-what-it-writes-at-a-glance)
     - [2.2 Before you run it](02-setting-up-an-agent-aicb-init.md#22-before-you-run-it)

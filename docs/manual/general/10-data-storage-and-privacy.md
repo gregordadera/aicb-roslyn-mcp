@@ -256,8 +256,10 @@ A session can be exported as a JSON file from the Sessions tab (`Export` → `As
 | `%APPDATA%\AIContextBuilder\aicb.log` | Support log: warnings and errors from the desktop application. Rotating: 1 MiB per file, 3 older files retained (`aicb.log.1` ... `aicb.log.3`). | yes | yes |
 | `%APPDATA%\AIContextBuilder\load-perf.log` | Solution-load phase timings; one line per load, written by the desktop application only. | yes | yes |
 | `%LOCALAPPDATA%\AIContextBuilder\design-time-build-cache\` | Cached design-time build results, one file per solution, so a later load can skip MSBuild (see "How the analysis works"). Written by the desktop app, the CLI and the MCP server; `AICB_DESIGN_TIME_BUILD_CACHE` relocates or disables it. | yes | yes - the next load runs MSBuild and writes it again |
+| `%LOCALAPPDATA%\AIContextBuilder\shared\` | The files of the shared server (`aicb serve`): its registration, lock files, its log and, on Linux and macOS, its socket. Only written when a client uses `aicb mcp --shared` or `aicb serve` is started. | yes | yes, while no shared server runs (`aicb serve --stop`) |
+| The folder named by `AICB_FOOTPRINT_DIR` | Footprint files, one per aicb process, one line per tool call that names a symbol. Only written while the variable is set. | yes | yes |
 | Windows Credential Manager, entries `AIContextBuilder.ApiKey:<profile id>` | Your API keys. | yes (operating-system store, per user) | yes, if you want to enter the keys again |
-| `<solution folder>\<Name>.aicb.json` | Per-solution configuration: layer rules, namespace exclusions, test detection, layering policy, suppressed findings, analysis scope. | - (lives with your source code; usually committed) | yes - `Export Config` writes it again from the database |
+| `<solution folder>\<Name>.aicb.json` | Per-solution configuration: layer rules, namespace exclusions, test detection, layering policy, suppressed findings, analysis scope, build platform, domain map. | - (lives with your source code; usually committed) | yes - `Export Config` writes it again from the database |
 | Files written by `aicb init` in your project | The `.mcp.json` entry, `.claude/skills/...` (and `.agents/skills/...` for Codex and OpenCode), the hook file `.claude/hooks/aicb-symbol-guard.mjs` (or the Codex/OpenCode equivalent) and the guard entry in the harness configuration; for Claude Code also `.claude/hooks/aicb-skill-sync.mjs` and its `SessionStart` entry in `.claude/settings.json`. The aicb part of the skill files is later rewritten by `aicb skills sync`, by that hook and by the MCP server (see "Agent skill files"). | - | they must be **edited**, not simply deleted |
 
 Two notes on this table:
@@ -269,7 +271,8 @@ Two notes on this table:
 
 The file `<SolutionName>.aicb.json` sits next to your `.sln`. It is meant to be committed with your repository. A database-free headless MCP server or CLI run auto-discovers its layer and exclusion fallbacks, its analysis scope and its build platform; other fields have the consumer-specific behavior documented in the configuration chapter. It can contain:
 
-- `layerRules` - the layer mapping (pattern, match type, layer),
+- `layerRules` - the layer mapping (pattern, match type, layer, optionally the project a rule is restricted to),
+- `domainRules` - the domain map `export_model` reads (namespace prefix and/or project, domain),
 - `exclusions` - namespace exclusion patterns,
 - `keepNamespaces` and `exclusionsDisabled` - keep rules that are never excluded, and the opt-out that excludes nothing,
 - `layeringPolicy` - only written when it is not `Advisory`,
@@ -292,14 +295,14 @@ The product offers exactly **two** delete functions, both in the desktop applica
 
 What does **not** exist:
 
-- **No CLI verb deletes recorded data.** The complete verb list is `init`, `skills`, `analyze`, `export`, `import`, `list`, `mcp`, `call`. There is no `clean`, `reset`, `uninstall` or `purge`. The one file a verb removes is an unedited aicb-written skill file without notes of yours, which `aicb skills sync` and `aicb init` remove when the served tools no longer include one the skill requires.
+- **No CLI verb deletes recorded data.** The complete verb list is `init`, `skills`, `analyze`, `export`, `import`, `list`, `mcp`, `serve`, `call`. There is no `clean`, `reset`, `uninstall` or `purge`. The one file a verb removes is an unedited aicb-written skill file without notes of yours, which `aicb skills sync` and `aicb init` remove when the served tools no longer include one the skill requires.
 - **No MCP tool deletes the usage recording.** `usage_report` is read-only.
 - **No global "delete all my data" button.**
 - **No automatic undo of `aicb init`.** The command merges its entries into files that are yours; removing them is a manual edit.
 
 A complete manual removal therefore means:
 
-1. Delete the whole `%APPDATA%\AIContextBuilder\` directory. This covers `app-settings.json`, the database and its companions, `backups\*.zip`, `aicb.mcp.json`, `aicb.log` and `load-perf.log` in one step. Delete `%LOCALAPPDATA%\AIContextBuilder\` as well: it holds the design-time build cache.
+1. Delete the whole `%APPDATA%\AIContextBuilder\` directory. This covers `app-settings.json`, the database and its companions, `backups\*.zip`, `aicb.mcp.json`, `aicb.log` and `load-perf.log` in one step. Delete `%LOCALAPPDATA%\AIContextBuilder\` as well: it holds the design-time build cache and the files of the shared server (stop it first with `aicb serve --stop`). If you set `AICB_FOOTPRINT_DIR`, delete the footprint files in that folder too.
 2. Remove all entries whose target starts with `AIContextBuilder.` from the Windows Credential Manager. The API keys live **outside** the directory and are not removed with it.
 3. If you changed `BasePath` or `DatabasePath`, delete the second location as well.
 4. For every analyzed solution, delete `<solution folder>\<Name>.aicb.json` - and a possibly orphaned `<Name>.aicb.json.tmp`.
@@ -315,6 +318,7 @@ If you work only with the CLI or the MCP server, you have **no** built-in way to
 **Nothing leaves your machine except through an LLM action or armed desktop auto-initialization that you configure.** The product's entire outgoing network capability consists of its three LLM clients. There is no update check, no version ping, no crash or error reporting, no analytics - and no other component that could transmit anything:
 
 - The desktop application is the only part that owns an HTTP client. In the CLI and in the MCP server the capability is **absent**, not switched off: the MCP server composes no LLM client at all, so no code path exists that could open a connection.
+- The shared server (`aicb serve`) opens no network port either: it and the `aicb mcp --shared` processes talk over a local channel of the current user (a named pipe on Windows, a Unix socket elsewhere).
 - No client sends a credential over unencrypted HTTP to a remote host. All three refuse plain `http://` to a non-localhost address instead of sending. Plain HTTP to `localhost` remains allowed - that is Ollama or LM Studio on your own machine.
 
 ### The LLM calls
@@ -335,6 +339,7 @@ The product starts a small number of external programs, and none of them is stee
 
 - `vswhere.exe`, at start-up, to locate an MSBuild the locator does not know.
 - `dotnet apicompat`, only through the opt-in `compare_public_api` tool, with assembly paths you supply.
+- `aicb serve --background`, from `aicb mcp --shared`, when no shared server of this user and version runs; it starts the shared server `aicb serve` and ends at once.
 - `git rev-list`, from `server_info`, to report how far the running binary lags your checkout; the analyzed solution's folder is used as the working directory.
 - In the desktop application: your default browser for the sponsor link, your default text editor for the license file, and Explorer on a selected solution.
 
@@ -378,7 +383,7 @@ What one row contains:
 | Alias applied | Which parameter alias was rewritten, if the server accepted an alternative parameter name. |
 | Facet | The resolved task facet the call addressed, or the literal `(unresolved)` for an unknown spelling - never the caller's raw text. |
 | Error message | The failing exception's message, capped at 500 characters. This is the **only** free-text field. When a failed call also sent arguments the tool does not have, the message ends with `[unrecognized arguments: <names>]` (at most three names, then a count of the rest). |
-| Child calls | For `batch` / `measure`: a JSON tally of the sub-queries the call dispatched. |
+| Child calls | For `batch` / `measure`: a JSON tally of the sub-queries the call dispatched, with one short hash (eight hex characters) of each sub-query's tool name and arguments, so that repeated equal questions can be recognised; the arguments themselves are not stored. |
 | Solution size | Project count and file count of the solution the call was answered against; empty when the call resolved no session. |
 | MCP profile | The id of the MCP profile the server was serving when it admitted the call; empty for `aicb call`. |
 | Auto-refresh mode | The mode the server runs (`off`, `reactive`, `proactive`), after `AICB_MCP_AUTO_REFRESH`; empty for `aicb call`. |
@@ -421,15 +426,15 @@ The list in that file is generated from the resolved dependency graph of the two
 
 | License | Components |
 |---|---|
-| MIT | 72 |
+| MIT | 61 |
 | Apache-2.0 | 6 |
 | BSD-3-Clause | 1 |
-| Declared by URL (no SPDX expression) | 1 |
-| **Total listed** | **80** |
+| Declared by a license file (no SPDX expression) | 1 |
+| **Total listed** | **69** |
 
-Of these 80 components, 76 ship a binary; 4 are metapackages or are supplied by the target framework and are listed because the product is built against them, not because they are redistributed. Each entry names the license, the copyright, the authors and the project, and states which distribution it reaches (CLI/MCP, GUI, or both).
+Of these 69 components, 63 ship a binary; 6 are metapackages or are supplied by the target framework and are listed because the product is built against them, not because they are redistributed. Each entry names the license, the copyright, the authors and the project, and states which distribution it reaches (CLI/MCP, GUI, or both).
 
-The largest parts of that surface are the Roslyn compiler and workspace assemblies (which do the analysis), the MSBuild integration, the MCP SDK (Apache-2.0), and SQLite - including the **native** SQLite binaries for many platforms, which is why the attribution covers machine code and not only managed assemblies. The file also carries the copyright notices and the license texts of the components that require them.
+The largest parts of that surface are the Roslyn compiler and workspace assemblies (which do the analysis), the MSBuild Locator that finds the installed MSBuild, the MCP SDK (Apache-2.0), and SQLite - including the **native** SQLite binaries for many platforms, which is why the attribution covers machine code and not only managed assemblies. The file also carries the copyright notices and the license texts of the components that require them.
 
 The product's own license is separate and sits beside the notices file as the full bilingual `EULA.md`, with the non-binding orientation summary in `LICENSE.txt`.
 

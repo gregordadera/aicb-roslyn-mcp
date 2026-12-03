@@ -25,7 +25,7 @@ The file lives in your user configuration directory: `<ApplicationData>/AIContex
 
 | Field | Values | Default | Effect |
 |---|---|---|---|
-| `toolSpec` | `"lean"`, `"all"`, or a comma-separated list of tool-group names | not set - the active profile's pool applies | Which tools the server exposes |
+| `toolSpec` | `"lean"`, `"all"`, `"model-export-only"`, `"model-export-live"`, or a comma-separated list of tool-group or bundle names | not set - the active profile's pool applies | Which tools the server exposes |
 | `sessionCache.ttlMinutes` | positive integer | `90` | Session lifetime in minutes, counted from the last access |
 | `sessionCache.maxSessions` | positive integer | `8` | Maximum number of analyzed solutions held at the same time |
 | `sessionCache.sweepMinutes` | positive integer | `5` | Interval of the background sweep that frees idle sessions, in minutes |
@@ -44,7 +44,9 @@ The `toolSpec` values in detail:
 |---|---|
 | `"lean"` | The complete 72-tool lean core, the same set as `Full Select` |
 | `"all"` | Every tool this binary registers, including the long-tail tools that no built-in profile routes to |
+| `"model-export-only"`, `"model-export-live"` | The two export host sets (see "The export host sets" under "Overriding the tool set") |
 | comma-separated tool-group names | Only the tools of the named groups, for example `DbEntityTools,MemoryTools` |
+| a bundle name, alone or in the list | The tools of an opt-in bundle; `lean,model-export` is the 72-tool lean core plus `export_model` and `close_session`, 74 tools |
 
 An explicit spec - from the file or from `AICB_MCP_TOOLS` - makes the exposed set **static**: it no longer follows the active MCP profile. Without an explicit spec, the active profile is resolved when the server starts; profile edits require a restart.
 
@@ -56,7 +58,7 @@ Every environment variable the MCP server reads, with its default:
 
 | Variable | Default | Effect |
 |---|---|---|
-| `AICB_MCP_TOOLS` | - | Tool-set spec: `all`, `lean`, or a comma-separated list of tool-group names. Overrides `toolSpec` from the file and makes the exposed set static |
+| `AICB_MCP_TOOLS` | - | Tool-set spec: `all`, `lean`, `model-export-only`, `model-export-live`, or a comma-separated list of tool-group or bundle names (for example `lean,model-export`). Overrides `toolSpec` from the file and makes the exposed set static |
 | `AICB_MCP_SESSION` | - | Session cache as a comma-separated `key=value` list, for example `maxSessions=4,ttlMinutes=120`. Keys: `ttlMinutes`, `maxSessions`, `sweepMinutes`, `idleReleaseMinutes` |
 | `AICB_MCP_AUTO_REFRESH` | the active profile's mode (built-in profiles: `reactive`; without a config DB: `off`) | `off`, `reactive` or `proactive`; overrides the profile's mode for this process only |
 | `AICB_MCP_DEBOUNCE_MS` | `15000` | Quiet window of the file watcher, in milliseconds |
@@ -69,6 +71,10 @@ Every environment variable the MCP server reads, with its default:
 | `AICB_ANALYZE_PROFILE_BIND_FIRST` | off | With the profiler armed, `1`, `true`, `yes` or `y` forces full semantic binding before the document loop |
 | `AICB_ANALYZE_PREFETCH_DEPTH` | half the logical processors, clamped to 1-16 | Non-negative number of compilation builds to keep ahead; `0` disables prefetch and values above 16 are capped |
 | `AICB_ANALYZE_NULLABLE_FLOW` | off | `1`, `true`, `yes` or `y` retains nullable-flow analysis in semantic models |
+| `AICB_FOOTPRINT_DIR` | - | A folder: every aicb process appends one JSON line per tool call that names a symbol to its own file there (see "Footprints" below). Without the variable nothing is written |
+| `AICB_SHARED` | off | `1` makes `aicb mcp` use the shared server, the same as `--shared` (see "One shared server for several clients: `aicb serve`") |
+| `AICB_SHARED_IDLE_EXIT_MINUTES` | `10` | How long the shared server keeps running after its last client left, in minutes; `--idle-exit-minutes` of `aicb serve` |
+| `AICB_SHARED_UNCLAIMED_MINUTES` | `15` | How long the shared server keeps a solution that no connection uses any more, in minutes; `--unclaimed-minutes` of `aicb serve` |
 
 Details that matter in practice:
 
@@ -76,6 +82,7 @@ Details that matter in practice:
 - **`AICB_MCP_AUTO_REFRESH`** also accepts the spellings `0`, `false`, `no` for `off` and `1`, `on`, `true`, `yes` for `proactive`. An unrecognized value is ignored rather than treated as `off`, so a typo can neither switch the mode on nor silently undo a configured mode. The modes are: `off` only discloses a drifted session in the answer; `reactive` repairs it before the tool answers; `proactive` additionally watches the solution folder for file changes. The mode is read once at server start.
 - The three timing variables are positive integers in milliseconds. Zero, negative and unparsable values fall back to the built-in value; there is no upper bound. A zero debounce or a zero throttle would fire work on every keystroke or every call, which is why zero is refused rather than honored.
 - Environment variables are per process: set them where your client launches the server, not in a shell you use for something else.
+- **Footprints.** With `AICB_FOOTPRINT_DIR` set to a folder, each line records the tool, the solution, the revision, the model ids the call named, how many of the asked names exist, and whether the call succeeded. Failed calls are recorded too, and a `find_symbol` line lists the ids of its hits. A viewer can read these files to show what an agent looked at; `server_info` names the file this process writes. Under the shared server each connection keeps its own footprint file.
 
 ### Starting the server with a specific database or profile
 
@@ -246,14 +253,14 @@ The server records one row per tool invocation into the local configuration data
 | Alias applied | Set when the server accepted an alternative parameter name in place of the tool's real one |
 | Facet | The resolved facet id the call addressed, or `(unresolved)` for a spelling the catalog does not know; empty when no facet was given |
 | Error message | The failing exception's own message - the one free-text field (see below). A call that failed because it named an argument the tool does not have ends the message with `[unrecognized arguments: <names>]` (at most three names) |
-| Child calls | For a `batch` or `measure` call: a per-tool tally of what it dispatched, for example `{"find_usages":{"n":3,"e":0}}` |
+| Child calls | For a `batch` or `measure` call: a per-tool tally of what it dispatched, for example `{"find_usages":{"n":3,"e":0}}`, and per sub-query a short hash of its tool name and arguments, so that repeated equal questions can be recognized |
 | Solution size | The number of projects and files of the solution the call was answered against; empty when the call resolved no session |
 | MCP profile | The id of the MCP profile the server was serving when it admitted the call; empty for `aicb call` |
 | Auto-refresh mode | The mode the server runs (`off`, `reactive`, `proactive`), after `AICB_MCP_AUTO_REFRESH`; empty for `aicb call` |
 | Unrecognized arguments | The names of arguments the call sent that the tool does not have (at most three), on success and failure; names only, never values |
 | Client session | A random 12-hex id drawn once per server start, so one id is one MCP connection; it does not separate the subagents of one client session; empty for `aicb call` |
 
-What is **not** recorded: argument values, source code, file paths, and the content of any answer. Argument names are recorded only where the tool does not declare them. The session reference is only read in order to be hashed; a `facet` value is only read in order to be mapped to a fixed catalog id.
+What is **not** recorded: argument values, source code, file paths, and the content of any answer. Argument names are recorded only where the tool does not declare them. The sub-query hash of a `batch` or `measure` call tells only whether two sub-queries asked the same question, not what they asked; the arguments themselves are not stored, and `usage_report` does not return the hash. The session reference is only read in order to be hashed; a `facet` value is only read in order to be mapped to a fixed catalog id.
 
 The row is written for **every** call on the `tools/call` pipeline, including calls the active profile refuses. A refused call is a curation signal, not noise, so it is recorded like any other.
 

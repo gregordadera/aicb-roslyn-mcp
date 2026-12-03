@@ -72,8 +72,7 @@ When a change takes effect:
 |---|---|
 | **Immediately on Save** | Font family, font size (UI zoom), theme for the standard controls, tooltips switch and delay |
 | **On the next start of the app** | `Base path`, the LLM retry values, the theme in individual custom panels |
-| **On the next start of the MCP server** | MCP tool set, MCP instructions, tool descriptions, automatic re-analysis mode, `Record MCP tool usage` (`Keep agent skill files in sync` is checked each time an automatic sync would run) |
-| **Live on every MCP call** | The context-template assignment of an MCP profile |
+| **On the next start of the MCP server** | MCP tool set, MCP instructions, tool descriptions, automatic re-analysis mode, `Record MCP tool usage` (`Keep agent skill files in sync` is checked each time an automatic sync would run), the context-template assignment of an MCP profile, and edited context templates and expansion strategies |
 | **The next time a tab is opened** | Default layer profile, default namespace-exclusion list, default graph layout |
 
 Note: the app and the standalone MCP server use the same database. A schema migration therefore applies to all running instances at the next start of each process - the desktop app and any MCP host included.
@@ -421,6 +420,8 @@ Notes from the page:
 - For `Contains` patterns, wrap the segment with dots (for example `.Application.`) to avoid false matches such as `MyApplicationCore`.
 - Saving requires a name and, for every rule, a pattern and a layer; otherwise the status line names the missing value (for example `Rule #2: Layer must not be empty.`).
 
+**Rules limited to one project.** A layer rule can be limited to one project, so it applies only to that project's types. Such a restriction is written in the solution's `<Solution>.aicb.json` (key `project` on the rule) or by the MCP server's `apply_solution_config`. The table has no column for it and cannot change it, but saving the profile keeps it, and `Export Config` and `Import Config` carry it with the rule.
+
 ## 8.10 Exclude Namespaces
 
 **What it is:** lists of namespace patterns that the analysis skips, which reduces noise and token cost by filtering out framework or vendor code. There is no active/default entry here; the app-wide default is on the `General` page, and a solution can pick its own list.
@@ -621,6 +622,8 @@ What the stages do, per pipeline:
 `Interface implementations` follows an interface to the types that implement it, within the strategy's type depth and stop conditions. For a generic interface (`IHandler<T>`) the implementers it can reach are the implementers of every closing (`IHandler<Saved>`, `IHandler<Deleted>`), whether a type implements it directly, through a base class or through another interface.
 
 `Apply as Active` sets the selected strategy as the app-global default, used by tabs when no run- or template-specific strategy is set.
+
+An information banner at the top of the editor says when an edit reaches the other hosts: `This app reads a saved strategy at once, the command line at its next run. A running MCP server keeps the strategies it read at its start, so a template's MCP expansion that points here changes there at its next start.` To apply an edit to a running MCP server, restart it or reconnect the agent.
 
 ## 8.18 Compression Rules
 

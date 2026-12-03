@@ -71,7 +71,9 @@ Tool '<name>' is not in the active profile - call list_mcp_profiles to see the p
 
 Under a profile that does not serve `list_mcp_profiles` (the built-in `Local`, for example), the message leaves that pointer out: `Tool '<name>' is not in the active profile - restart the server with 'aicb mcp --mcp-profile <id>' to run under a different one.`
 
-**Cause.** The exposed tool set is decided by an MCP profile. The Default profile serves 54 of the 82 registered tools, `Full Select` serves the 72-tool lean core, and `Local` serves 30. The remaining routes are explicit: `compare_public_api` needs the `api-surface` bundle (or an override), and nine uncatalogued session/memory/database tools are reachable only through `AICB_MCP_TOOLS`.
+A tool of an opt-in bundle gets that bundle's route instead, for example: `Tool 'compare_public_api' is not in the active profile - compare_public_api is in the opt-in bundle 'api-surface': restart aicb mcp with AICB_MCP_TOOLS=lean,api-surface in its environment, or under an MCP profile that enables that bundle (aicb mcp --mcp-profile <profile-id>).` The same sentence appears in the bundle's entry in `list_skills`.
+
+**Cause.** The exposed tool set is decided by an MCP profile. The Default profile serves 54 of the 84 registered tools, `Full Select` serves the 72-tool lean core, and `Local` serves 30. The remaining routes are explicit: `compare_public_api` needs the `api-surface` bundle, `export_model` and `close_session` need the `model-export` bundle (or an override), and nine uncatalogued session/memory/database tools are reachable only through `AICB_MCP_TOOLS`.
 
 **Solution.**
 
@@ -79,7 +81,7 @@ Under a profile that does not serve `list_mcp_profiles` (the built-in `Local`, f
 2. Restart the server with the profile you want, for example `aicb mcp --mcp-profile mcp-profile/full`. The pin is process-local: it does not change the profile stored in the config DB. The same ids are visible in the GUI under `MCP Profiles`.
 3. There is **no runtime switch**. The active profile is fixed when the server starts, because the tool list must not depend on a previous tool call. Changing it always means a restart.
 
-**`AICB_MCP_TOOLS` - the operator override.** The environment variable `AICB_MCP_TOOLS` takes precedence over the active profile. `all` exposes every registered tool, literal `lean` exposes the 72-tool lean core, and a comma-separated list narrows the set to those tool classes. Empty or unset means no environment override, so the config file and active profile decide. A list prefixed with `methods:` names individual tools instead of classes.
+**`AICB_MCP_TOOLS` - the operator override.** The environment variable `AICB_MCP_TOOLS` takes precedence over the active profile. `all` exposes every registered tool, literal `lean` exposes the 72-tool lean core, a bundle name adds that bundle's tools (`lean,model-export`), `model-export-only` and `model-export-live` select the export host sets, and a comma-separated list narrows the set to those tool classes. Empty or unset means no environment override, so the config file and active profile decide. A list prefixed with `methods:` names individual tools instead of classes.
 
 **`list_mcp_profiles` needs a config DB.** On a server that started without one it answers:
 
@@ -234,7 +236,7 @@ Two further messages tell you the session exists but has no live workspace:
 - `Session '<x>' is recalled from memory (no live Roslyn workspace). Call refresh_remembered (or analyze_solution) for a live session.`
 - `Session '<x>' is no longer live (its workspace was released). Call analyze_solution again.`
 
-**Cause of the second message.** MCP sessions expire and are evicted. Defaults: a session lives 90 minutes from its last use, at most 8 sessions are held at once (the least recently used is evicted), and a background sweep frees expired sessions every 5 minutes. You can override the three values for one server process with the environment variable `AICB_MCP_SESSION`, a comma-separated `key=value` list with the keys `ttlMinutes`, `maxSessions` and `sweepMinutes`, for example `maxSessions=4,ttlMinutes=120`. Keys that are not set keep their default; invalid or non-positive values are ignored.
+**Cause of the second message.** MCP sessions expire and are evicted. Defaults: a session lives 90 minutes from its last use, at most 8 sessions are held at once (the least recently used is evicted), and a background sweep frees expired sessions every 5 minutes. You can override the three values for one server process with the environment variable `AICB_MCP_SESSION`, a comma-separated `key=value` list with the keys `ttlMinutes`, `maxSessions` and `sweepMinutes`, for example `maxSessions=4,ttlMinutes=120`. Keys that are not set keep their default; invalid or non-positive values are ignored. A session id closed with `close_session` is unknown afterwards in the same way; pass the solution path to analyze it again.
 
 ## 12.9 Two analyses of the same solution at once
 
@@ -246,11 +248,11 @@ Gave up waiting for the solution registry after <N>s: the registry is <loading|r
 
 When a `.sln` path is passed to a tool directly (self-initialization), the equivalent message reads `Gave up waiting for the solution analysis after ...`.
 
-**Cause.** There is one gate per solution path. A second caller waits instead of starting a second analysis. The message exists because a caller sees one pending answer and cannot tell a running load from a hung server.
+**Cause.** There is one gate per solution path. A second caller waits instead of starting a second analysis. A call that joins an analysis another call already started waits for it as the starter does and does not get this message; it comes from `analyze_solution`, or from a wait while no analysis is running, that exceeded the bound. The message exists because a caller sees one pending answer and cannot tell a running load from a hung server.
 
 **What to do.** Wait - do not retry, that only queues again. For very large solutions, analyze a `.slnf` filter file instead.
 
-**The wait is adjustable.** The bound is 45 seconds by default and can be changed with the environment variable `AICB_MCP_LOAD_WAIT_MS` (milliseconds). A zero or negative value is refused and the built-in default applies. The GUI and the CLI wait without a bound, which is intended there; only the MCP server uses this limit.
+**The wait is adjustable.** The bound (for `analyze_solution` and for a wait while no analysis is running) is 45 seconds by default and can be changed with the environment variable `AICB_MCP_LOAD_WAIT_MS` (milliseconds). A zero or negative value is refused and the built-in default applies. The GUI and the CLI wait without a bound, which is intended there; only the MCP server uses this limit.
 
 ## 12.10 Database-path errors
 
@@ -365,7 +367,8 @@ Two further lines can follow the drift signals. `SETTINGS DRIFT` says that **Rec
 Several fields answer specific questions:
 
 - `errorClasses` - the exception-type histogram behind a tool's errors. `McpException` is a **guided** failure the tool raised on purpose (an expired session, an unknown policy token); any other type is a defect suspicion worth chasing.
-- `argumentBindingErrors` - how often a caller named an argument the tool does not have, so the call never reached the tool. This is neither a defect nor a refusal; it shows where a tool's argument surface confuses callers.
+- `errorSamples` - per tool, one recent message per exception class, cut to 160 characters, with quoted values, paths and ids masked.
+- `argumentBindingErrors` - how often a caller named an argument the tool does not have, or passed a value of the wrong type, so the call never reached the tool. This is neither a defect nor a refusal; it shows where a tool's argument surface confuses callers.
 - `ignoredArgumentCalls` - per tool, how often a call answered although it sent an argument the tool does not have, so that argument had no effect.
 - `clientSessions` - how many client connections the calls came from; `distinctSessions` counts session references, and every chat that passes the same solution path shares one.
 - `aliasApplied` - how often a tool was called with an accepted alias instead of the real parameter name.
@@ -398,6 +401,7 @@ These lines land in your MCP client's stderr log. The server also prints a tool-
 |---|---|
 | `No --db-path given; using the standard config DB (same as the GUI): <path>` | Normal case, not a warning. |
 | `warning: MSBuild could not be registered (<reason>). analyze_solution/refresh_session will fail; the remaining tools stay usable.` | No MSBuild on the machine. The session tools fail; the rest works. |
+| `info: <note>` | MSBuild was registered from an SDK of another .NET installation, because `DOTNET_ROOT` holds only SDKs newer than the runtime aicb runs on; the note names the SDK used. |
 | `warning: standard config DB path could not be resolved (<reason>); starting DB-free (default profile's pool).` | No profile applies, but the server runs. |
 | `warning: --db-path not found (<path>); starting without a profile (default profile's pool).` | A typo in the path. |
 | `warning: --db-path schema migration failed (<reason>); starting without a profile.` | The database exists but cannot be migrated. |
@@ -415,7 +419,7 @@ These lines land in your MCP client's stderr log. The server also prints a tool-
 
 The guards, in the order a call passes them:
 
-1. **Load gate.** A call for a solution that is currently loading waits up to `AICB_MCP_LOAD_WAIT_MS` (default 45 s) and then reports what is holding it instead of blocking mutely.
+1. **Load gate.** A call that joins a load another call already started waits for it, as the starter does. `analyze_solution`, and a wait while no load is running, waits up to `AICB_MCP_LOAD_WAIT_MS` (default 45 s) and then reports what is holding it instead of blocking mutely.
 2. **Profile guard.** A tool outside the active profile is refused with the message in "Tool `<name>` is not in the active profile". The same rule applies per sub-query inside `batch` and `measure`.
 3. **Argument binding.** A missing required argument or an unknown argument name produces the binding-failure message; a dropped optional argument is disclosed on the successful answer as `ignored-arguments`.
 4. **Tool failure.** Any other exception from a tool is wrapped so that its type, cause and remedy reach you instead of the bare "An error occurred invoking '<tool>'". `McpException` messages and cancellations pass through unchanged. The generic remedy is `Retry the call (optionally after refresh_session, which rebuilds the analysis); if it persists, the cause above is the thing to report.`
@@ -426,10 +430,10 @@ Numeric limits you may meet in practice:
 
 | Limit | Value |
 |---|---|
-| Registered tools / default profile / `Full Select` / `Local` | 82 / 54 / 72 / 30 tools |
+| Registered tools / default profile / `Full Select` / `Local` | 84 / 54 / 72 / 30 tools |
 | `batch` and `measure` sub-queries per call | 16 |
 | `batch` response budget | ~9,000 tokens |
-| Read-only tools dispatchable through `batch` and `measure` | 48 |
+| Read-only tools dispatchable through `batch` and `measure` | 49 |
 | Slice-tool budget (`get_context`, `explain_symbol`, `pack_for_task`, `prepare_task`) | default ceiling 10,000 tokens; an explicit `budget` is floored at 8,000 |
 | Host inline rendering limit (a larger slice is written out instead of returned inline) | ~50,000 characters |
 | `get_diagnostics` list | capped at 200 |

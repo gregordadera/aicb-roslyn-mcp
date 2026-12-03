@@ -117,12 +117,15 @@ It returns the transitive fan-in, including consumers the compiler will not flag
 `find_usages` shows only direct callers; the compiler shows only type errors.
 Neither is the same question.
 
-Then check the two channels the C# fan-in does not carry. **Markup**:
-`find_binding_usages` for a property a view binds, `find_resource_usages` for a
-resource key. **Pinned text**: a test that asserts a doc comment, a tool
-description or an error message as a string pins the WORDING, not the symbol -
-search the old wording before you change it. Both are where a careful fan-in
-analysis still misses a site.
+Then check the two channels the C# fan-in does not carry, markup and pinned
+text. Both are where a careful fan-in analysis still misses a site.
+
+**Markup**: `find_binding_usages` for a property a view binds,
+`find_resource_usages` for a resource key.
+
+**Pinned text**: a test that asserts a doc comment, a tool description or an
+error message as a string pins the WORDING, not the symbol - search the old
+wording before you change it.
 
 Treat the reported `risk` level as a measure of **fan-in size, not of your
 change**. A purely additive change to a high-fan-in type is expected to read
@@ -150,9 +153,11 @@ calls (direct calls plus `batch` sub-queries).
 | `find_by_concurrency_risk` | **3.5** | The signal has changed direction three times across milestone analyses. Treat as a pointer, not a finding. |
 | `instantiation_sites` | 2.3 | Blind to container and reflection construction. Pair with `resolve_injection`. |
 | `find_by_side_effects` | 2.0 | Needs a **built and restored** solution. On an unbuilt tree it reports 0 effects - which reads exactly like a clean result. |
-| `coverage_gaps` · `find_binding_usages` | 1.8 · 1.6 | Both answer a narrower question than their name suggests; read the disclosed denominators. |
+| `coverage_gaps` | 1.8 | Answers a narrower question than its name suggests; read the disclosed denominators. |
+| `find_binding_usages` | 1.6 | Answers a narrower question than its name suggests; read the disclosed denominators. |
 | `find_tests_for` | 1.6 | Its strong tier walks **two** hops: a `-via` reason is second-hand, through one helper. For a type, `constructs` counts a test that only builds it - the type is exercised, not every member. |
-| `find_usages` · `impact_of_change` · `find_dead_code` · `refresh_session` · `server_info` | **0.2 - 0.5** | The reliable core. This is where the forced switch earns its keep. |
+| `find_usages` · `impact_of_change` · `refresh_session` · `server_info` | **0.2 - 0.5** | The reliable core. This is where the forced switch earns its keep. |
+| `find_dead_code` | 0.27 | Reliable as well, and deliberately narrow (see below). |
 
 Two things this table does not say. It is a **rank order, not an error rate**:
 the numerator counts entries that named a tool as misleading, the denominator
@@ -242,11 +247,12 @@ the repository.
   view-model), an event wire to a code-behind method (`Click=` and the other event
   attributes), an `{x:Static}` member, an attached-property accessor, a property
   site (attribute, property element, `Setter`/`Trigger` `Property=`), a
-  `{TemplateBinding}` member, and a TYPE reference. Not in it: a resource key
-  (`find_resource_usages`), a `{Binding}` inside a Style or ControlTemplate other
-  than the element's own inline style (unless its member is on the page
-  view-model), and anything activated by name at runtime. An empty `find_usages`
-  answer names these gaps in its `note` - read it before concluding "unused". For
-  "who binds X in markup", `find_binding_usages` is still the direct question.
-  (Broken `{Binding}` members are a separate, opt-in check:
-  `find_unresolved_bindings`.)
+  `{TemplateBinding}` member, and a TYPE reference. Not in it: a resource key, a
+  `{Binding}` inside a Style or ControlTemplate other than the element's own
+  inline style (unless its member is on the page view-model), and anything
+  activated by name at runtime. An empty `find_usages` answer names these gaps in
+  its `note` - read it before concluding "unused".
+- A resource key's users: `find_resource_usages`.
+- For "who binds X in markup", `find_binding_usages` is still the direct question.
+- Broken `{Binding}` members are a separate, opt-in check:
+  `find_unresolved_bindings`.

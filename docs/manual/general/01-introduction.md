@@ -53,7 +53,7 @@ AICB has three faces, and they are not three independent programs: all three run
 | Face | What it is | Where it runs |
 |---|---|---|
 | The desktop app | The graphical curation and configuration surface - and the only face that can edit a source file | Windows only |
-| The command line (`aicb`) | Eight verbs for wiring, skill sync, analysis, export, import, listing, the MCP server and one-shot tool calls | Windows, Linux, macOS |
+| The command line (`aicb`) | Nine verbs for wiring, skill sync, analysis, export, import, listing, the MCP server, the shared MCP server and one-shot tool calls | Windows, Linux, macOS |
 | The MCP server (`aicb mcp`) | A stdio JSON-RPC server that offers the semantic tools to a coding agent | Windows, Linux, macOS |
 
 The .NET tool (CLI and MCP server) installs from nuget.org; the desktop app comes from GitHub Releases as a Windows installer or a portable ZIP, and both Windows forms carry their own copy of the CLI and MCP server.
@@ -72,7 +72,7 @@ The desktop app is where you load a solution, browse it in a tree, and read the 
 dotnet tool install -g aicb-roslyn-mcp
 ```
 
-It has eight verbs:
+It has nine verbs:
 
 | Verb | What it does |
 |---|---|
@@ -83,6 +83,7 @@ It has eight verbs:
 | `aicb import` | Imports a constellation JSON into a target database (templates, presets, constellations). |
 | `aicb list` | Lists built-in and custom master entities; `run-templates`, `detail-presets` and `model-profiles` are three of fourteen kinds. |
 | `aicb mcp` | Starts the MCP server (stdio JSON-RPC) for Claude Code, Cursor, Cline and other MCP clients. |
+| `aicb serve` | Runs the shared MCP server: one aicb process per user and version that serves several MCP clients and loads each solution once for all of them. Clients reach it through `aicb mcp --shared`. |
 | `aicb call` | Invokes one MCP tool once and prints its result - no server, no client needed. |
 
 Run `aicb <command> --help` for the options of a verb.
@@ -91,7 +92,7 @@ Run `aicb <command> --help` for the options of a verb.
 
 `aicb mcp` starts an MCP (Model Context Protocol) server over stdio JSON-RPC. It is a verb of the same `aicb` command, not a separate program: installing the CLI installs the server.
 
-By default the server exposes a lean pool of 54 tools covering all nine task facets - General, Exploration, Refactoring, Debugging, Review, Testing, Documentation, Architecture and Performance. The unnarrowed pool of 72 tools is one profile switch away: `--mcp-profile mcp-profile/full` at the command line, or the "Full Select" profile in the desktop app. For a model whose context window makes every tool definition expensive, the built-in profile "Local" serves 30 of the most-used tools with compact descriptions (`--mcp-profile mcp-profile/local`). The environment variable `AICB_MCP_TOOLS` is an operator override; `AICB_MCP_TOOLS=all` exposes every tool the assembly registers, including the opt-in infrastructure tools. One binary serves both current MCP protocol revisions over stdio - the `2025-11-25` handshake and the `2026-07-28` stateless entry point - so clients on either revision connect.
+By default the server exposes a pool of 54 tools covering all nine task facets - General, Exploration, Refactoring, Debugging, Review, Testing, Documentation, Architecture and Performance. The unnarrowed pool of 72 tools is one profile switch away: `--mcp-profile mcp-profile/full` at the command line, or the "Full Select" profile in the desktop app. For a model whose context window makes every tool definition expensive, the built-in profile "Local" serves 30 of the most-used tools with compact descriptions (`--mcp-profile mcp-profile/local`). The environment variable `AICB_MCP_TOOLS` is an operator override; `AICB_MCP_TOOLS=all` exposes every tool the assembly registers (84), including the opt-in infrastructure tools. Two opt-in tools, `export_model` and `close_session`, form the `model-export` bundle: an MCP profile that enables the bundle adds them to its pool, and `AICB_MCP_TOOLS=lean,model-export` serves them beside the complete 72-tool lean core (74 tools). One binary serves both current MCP protocol revisions over stdio - the `2025-11-25` handshake and the `2026-07-28` stateless entry point - so clients on either revision connect.
 
 Most tools need an analyzed solution. Every tool that takes a session also accepts the absolute path to a `.sln`, `.slnx` or `.slnf` file directly and analyzes it on first use, so a client can start asking without a preparation step.
 
@@ -103,6 +104,7 @@ With `--db-path` the server reads the per-solution configuration and the active 
 - **The MCP server is a verb of the CLI.** There is no separate server executable, and no separate server installation.
 - **The desktop app and the MCP server share one configuration database by default** - on Windows `%APPDATA%\AIContextBuilder\user-data\aicb.acb`, elsewhere under the platform's application-data folder. MCP profiles, per-solution namespace exclusions, the test-detection profile and the layer profile are edited in the desktop app and read by the server. The sharing is per machine, not per team.
 - **`aicb init` wires a project for a client.** It adds the `aicb` entry to `.mcp.json`, writes the agent skill to `.claude/skills/`, and installs the symbol guard into the agent harness the project uses. For Codex and OpenCode, which do not read `.mcp.json`, it also registers the server in `.codex/config.toml` or `opencode.json` and writes the skill to `.agents/skills/`. It overwrites no file you wrote unless you pass `--force`, so re-running is safe; an aicb-written skill file is brought in step with the served tools, and one whose required tool is no longer served is removed. The skills are written for the tools the project's server serves, the same way `aicb skills sync` writes them. Run in your home directory or in a drive root without `.git`, it writes only `.mcp.json` and refuses the rest, because a skill, setting or hook file there would reach every project. `aicb init --hooks none` installs no guard, and `--hooks` also accepts `auto` (the default), `all`, or one of `claude-code`, `codex` and `opencode`. The guard is not a hint: it refuses a C# symbol search aimed at a type or member name and points at the AICB tool that answers it. One step stays with you, and `aicb init` names it in its output: Codex reads a project's `.codex/config.toml` only once you have trusted that project in Codex.
+- **Several agents can share one server.** By default every MCP client starts its own `aicb mcp` process, which analyzes a solution for itself. With `aicb mcp --shared` the clients of one user share one `aicb serve` process instead, which loads each solution once for all of them (see "`aicb serve`" in the command-line reference).
 - **`aicb call` invokes exactly one MCP tool** - in-process, without a server or a client - and prints the result. It applies no profile filter: it can reach any registered tool, including tools outside the active pool and tools that write configuration. Use it deliberately.
 
 ## 1.5 How AICB differs from text search
@@ -150,7 +152,7 @@ AICB is deliberately narrow. Knowing the limits saves time:
 |---|---|
 | C#/.NET only | Roslyn is the foundation. C# and .NET projects are understood; XAML/AXAML markup is read for bindings and resources. Other languages are out of scope: Visual Basic and F# projects in a solution are not analyzed, and the answers say so (`NOT ANALYSED`, or `NOTHING TO ANALYSE` for a solution without any C# project). |
 | Windows-only desktop app | The `aicb` command line and the MCP server run on Windows, Linux and macOS. The desktop app runs on Windows only. |
-| stdio only | The MCP server speaks stdio JSON-RPC. There is no HTTP/SSE transport. |
+| stdio only | The MCP server speaks stdio JSON-RPC to its client. There is no HTTP/SSE transport. The shared server (`aicb serve`) is reached by `aicb mcp --shared` over a local channel of the current user, never over the network. |
 | No multi-user state | The configuration database is a local SQLite file on your machine. Apart from client-wiring files created by `aicb init` (such as `.mcp.json` and agent-specific hook or settings files), the only AICB analysis/configuration artifact intended to travel with your repository is the git-tracked `<Solution>.aicb.json` sidecar next to the `.sln`; it carries configuration, not results. |
 | No live editor buffer | AICB analyzes the files on disk. Unsaved changes in your editor are invisible until you save; a session that has already analyzed a solution re-reads it with `refresh_session`. |
 | Compiler diagnostics only | `get_diagnostics` reports compiler errors and warnings. It does not run your third-party analyzers - except, on request (`runSuppressors: true`), the DiagnosticSuppressors a real build applies to compiler diagnostics - and diagnostics that a source generator reports itself are not included, so "0 errors" is not the same as "clean in the sense of your IDE". |

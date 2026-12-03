@@ -10,7 +10,7 @@ This glossary explains the terms this manual uses. UI labels, tool names, parame
 
 **`aicb.mcp.json`** - The **server** configuration of the MCP for headless operation, read once at server start. It sits with the server data (default `<ApplicationData>/AIContextBuilder/aicb.mcp.json`) and sets the exposed tool set and the session cache. Precedence: defaults < `aicb.mcp.json` < environment variable (`AICB_MCP_TOOLS`, `AICB_MCP_SESSION`).
 
-**`.aicb.json`** - The **sidecar** of a solution: a git-tracked JSON file next to the `.sln`, named `<SolutionName>.aicb.json`. It can carry layer rules and strictness (`layeringPolicy`), namespace exclusions, test-project rules and test-attribute names, suppressions, auto-init flags, the preferred-target-framework scope and the design-time build platform. Consumers apply these fields differently: database-free headless analysis uses the layer/exclusion fallback, the analysis scope and the build platform, but does not resolve its test profile from the sidecar; suppression-aware reading tools separately combine their documented database and sidecar sources. The desktop app restores profile content into its database. The file carries configuration only - no analysis results, sessions, snapshots or credentials. `Export Config` on the `Workspace` page and the MCP tool `apply_solution_config` write it; `Import Config` and `solution_config_status` read it. `aicb init` does not touch it.
+**`.aicb.json`** - The **sidecar** of a solution: a git-tracked JSON file next to the `.sln`, named `<SolutionName>.aicb.json`. It can carry layer rules and strictness (`layeringPolicy`), namespace exclusions, test-project rules and test-attribute names, suppressions, auto-init flags, the preferred-target-framework scope, the design-time build platform and the domain map that `export_model` reads. Consumers apply these fields differently: database-free headless analysis uses the layer/exclusion fallback, the analysis scope and the build platform, but does not resolve its test profile from the sidecar; suppression-aware reading tools separately combine their documented database and sidecar sources. The desktop app restores profile content into its database. The file carries configuration only - no analysis results, sessions, snapshots or credentials. `Export Config` on the `Workspace` page and the MCP tool `apply_solution_config` write it; `Import Config` and `solution_config_status` read it. `aicb init` does not touch it.
 
 **`.mcp.json`** - The **client** configuration of your agent tool: it tells the agent which server to start. `aicb init` can write an entry for it, but the file belongs to the agent, not to aicb. Not to be confused with `aicb.mcp.json`.
 
@@ -26,7 +26,7 @@ This glossary explains the terms this manual uses. UI labels, tool names, parame
 
 **Built-in** - A master entry that ships with the product. A built-in can be edited; editing marks it `Overridden` and keeps the original, which `Restore Built-In` brings back.
 
-**Bundle** - An opt-in group of tools outside the task facets. The product ships one, `api-surface` (the public-API compatibility tools). Enable it per MCP profile or through `AICB_MCP_TOOLS`.
+**Bundle** - An opt-in group of tools outside the task facets. The product ships two: `api-surface` (the public-API compatibility tools) and `model-export` (`export_model` and `close_session`). Enable one per MCP profile or through `AICB_MCP_TOOLS`, for example `lean,model-export`.
 
 ## 12.2 C
 
@@ -35,6 +35,8 @@ This glossary explains the terms this manual uses. UI labels, tool names, parame
 **Chip** - A clickable filter or switch: the five layout-mode chips in the Context Builder header, or the severity filters in the `Insights` tab. A non-clickable marker on a card (`Built-in`, the run type) is a **pill**.
 
 **Circular dependency** - A chain of namespaces that leads back to its own start (A → B → A). The C# compiler allows it, so it is a modularity smell, not an error. `detect_circular_dependencies` finds them.
+
+**Code note** - A `keep` or `caution` key of the `<ai>` annotation on the line above a declaration: `keep` says that code which looks unused is kept on purpose and why, `caution` warns before a change. The dead-code tools list noted code apart as kept instead of hiding it. Attributes of other tools that say the same thing, such as `[UsedImplicitly]`, count as notes too.
 
 **`Compression Rules`** - A named **rule set** (not a single rule) that decides how strongly code blocks and sections are shortened when the token budget is tight: scoring multipliers by accessibility, role and path, a tiebreaker order, and the trimming mode `Greedy` or `Sweep`. One entry is therefore a set of rules, not "a compression rule". Page `Compression Rules`; a context template can reference its own rule set. The output section `COMPRESSION_LEGEND` is always rendered and explains the notation the rules produce.
 
@@ -100,7 +102,7 @@ This glossary explains the terms this manual uses. UI labels, tool names, parame
 
 **Insight** - A finding of the built-in code-quality analysis: a place where aicb found something worth mentioning, with a severity, a category and one or more sites. Shown in the `Insights` tab and returned by `list_insights` / `get_insight`; also rendered into the output section `QUALITY_FINDINGS`.
 
-**`inPool` / `outOfPool` / `uncatalogued`** - The pool states of MCP tools. The **pool** is what the active profile exposes right now. `inPool.core` are the tools in every profile, `inPool.extras` the rest of the exposed set, `outOfPool` tools that exist but are not exposed (a name there proves the tool is real), and `uncatalogued` tools that no menu and no bundle names and that only `AICB_MCP_TOOLS` can expose. `list_skills` reports the current split; the server registers 82 tools in total.
+**`inPool` / `outOfPool` / `uncatalogued`** - The pool states of MCP tools. The **pool** is what the active profile exposes right now. `inPool.core` are the tools in every profile, `inPool.extras` the rest of the exposed set, `outOfPool` tools that exist but are not exposed (a name there proves the tool is real), and `uncatalogued` tools that no menu and no bundle names and that only `AICB_MCP_TOOLS` can expose. `list_skills` reports the current split; the server registers 84 tools in total.
 
 **Layer** - An architecture layer such as `Domain`, `Application` or `Infrastructure`.
 
@@ -118,7 +120,7 @@ This glossary explains the terms this manual uses. UI labels, tool names, parame
 
 **MCP profile** - A named combination of: which tools a client sees, which facets are active, how the output is shaped, how the session behaves, and which handshake text goes along. Its own `MCP Profiles` page is in the main sidebar group `MCP`, with the sub-tabs `Facets`, `Tools`, `Output`, `Session` and `Instructions`; it is not a Settings page. Five profiles ship with the product (`Default`, `Full Select`, `Local`, `Refactoring Focus`, `Debugging Focus`); `Local` serves 30 tools with compact descriptions. On the `Tools` sub-tab, `Tool Descriptions` switches any profile between full and compact descriptions. Pin one for a server process with `aicb mcp --mcp-profile <id>`; `list_mcp_profiles` lists the ids.
 
-**MCP session** - An analysis result held in the server process, addressed by a `session_id`, with no name and no database row; it is gone when the process ends. Every tool that takes a session also accepts the absolute `.sln` path directly and analyzes on first use - that is `Self-Init`, and it makes `analyze_solution` optional. The cache is keyed by `.sln` path within one server process, with a sliding expiry (default 90 minutes, at most 8 sessions); a second process analyzes from scratch. `AICB_MCP_SESSION` tunes `ttlMinutes`, `maxSessions` and `sweepMinutes`.
+**MCP session** - An analysis result held in the server process, addressed by a `session_id`, with no name and no database row; it is gone when the process ends. Every tool that takes a session also accepts the absolute `.sln` path directly and analyzes on first use - that is `Self-Init`, and it makes `analyze_solution` optional. The cache is keyed by `.sln` path within one server process, with a sliding expiry (default 90 minutes, at most 8 sessions); a second process analyzes from scratch, unless both clients use the shared server (`aicb mcp --shared`). `close_session` frees a solution's analysis before its time is up. `AICB_MCP_SESSION` tunes `ttlMinutes`, `maxSessions` and `sweepMinutes`.
 
 **MD profile** - A container with one slot per output-section type (27 types, six of them graph types; four are staged slots for classes, methods, interfaces and enums), and in each slot a tag schema. The navigation entry is `MD Profiles`; the run template's field is `MD Profile`, because it selects one. The MD profile is the assignment, the tag schema is the content.
 
@@ -197,6 +199,8 @@ This glossary explains the terms this manual uses. UI labels, tool names, parame
 **Session** - A named, saved working state of a solution that you can reopen and continue: the tree selection, the detail-level overrides per node, the prompt text, and the template as it was when you saved. `Save Session` (or `Ctrl+S` in the Context Builder) always opens the name dialog, prefilled for an existing session. Auto-Save and the non-interactive save-before-close path update it without asking. The `Sessions` sub-tab of the `Workspace` page lists them. See "Terms that are easy to confuse" for the difference from an MCP session.
 
 **`session_id`** - The handle of an MCP session. You normally do not have to manage it: pass the `.sln` path and let `Self-Init` do the rest.
+
+**Shared server** - One aicb process per user and aicb version, started with `aicb serve`, that serves several MCP clients and loads each solution once for all of them. A client reaches it through `aicb mcp --shared`; it listens only on a local channel of the current user and ends by itself after its last client left.
 
 **Sidecar** - The git-tracked configuration file next to a solution: see `.aicb.json`.
 
@@ -280,7 +284,7 @@ Four pairs cause most of the confusion in this product. Read these first; the ta
 | `Block` | a handshake block | the `staleness` trailer of an answer |
 | `Drift` | - ambiguous | `CONFIG DRIFT`, `VERSION DRIFT`, `ANALYZER DRIFT`; staleness |
 | `Slot` | a rendering or template slot | the `slot` parameter alias (an older name for `facet`) |
-| `Bundle` | the opt-in tool group (`api-surface`) | the rendered context document |
+| `Bundle` | an opt-in tool group (`api-surface`, `model-export`) | the rendered context document |
 | `Dispatch` | running several queries in one `batch` or `measure` round trip | interface dispatch (a C# call through an interface) |
 | `Omission` | the handshake rule for unexposed tools | an oversized `batch` result omitted with a pointer |
 

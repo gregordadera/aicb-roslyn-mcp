@@ -9,10 +9,10 @@ This chapter covers what the server is, how to start it, what a client has to be
 ## 1.1 What the MCP server is
 
 - **It is not a separate program.** `aicb mcp` is a verb of the same `aicb` command you use for everything else. There is nothing extra to install for the server itself.
-- **One server process per client, stdio transport.** The server speaks JSON-RPC on standard input/output. A client starts it as a child process and talks to it over that channel. When the client disconnects (stdin closes) or the process is cancelled, the server shuts down cleanly with exit code `0`.
+- **One server process per client, stdio transport.** The server speaks JSON-RPC on standard input/output. A client starts it as a child process and talks to it over that channel. When the client disconnects (stdin closes) or the process is cancelled, the server shuts down cleanly with exit code `0`. Optionally, several clients can share one server process instead (`aicb mcp --shared`, see "One shared server for several clients: `aicb serve`").
 - **Session-bound.** The server keeps an analysis of your solution warm. Most tools take a `sessionId`; every tool that takes one also accepts the absolute path of a `.sln`, `.slnx` or `.slnf` file directly and analyzes it on first use, so calling `analyze_solution` first is optional. Answers come from that cached analysis graph; after you edit `.cs` files, `refresh_session` rebuilds it and `get_diagnostics` is the fast pre-build check.
-- **A curated tool pool.** The server registers its whole tool surface but exposes a curated pool. Without further configuration that is the built-in `Default` profile with **54 tools** covering all nine task facets. The built-in `Full Select` profile serves the unnarrowed **72**: start the server with `--mcp-profile mcp-profile/full` for it. For a model with a small context window, the built-in `Local` profile serves **30** of the most-used tools with compact descriptions (`--mcp-profile mcp-profile/local`). The environment variable `AICB_MCP_TOOLS` overrides the pool for the process (`all`, `lean`, or a comma-separated list of tool class names) and wins over the active profile.
-- **Read-only with respect to your code.** Nothing any tool writes is anything Roslyn reads, so every answer is about the tree you wrote. Tools that persist something outside the analysis - `apply_solution_config`, `export_markdown`, `install_agent_hooks`, `save_session`, `remember_codebase`, `refresh_remembered`, `import_constellation` and `diff_review` with `recordRegressions: true` - say so in their own descriptions. Apart from the tools, the server itself keeps the aicb-written agent skill files of its own project in step with the tools it serves (see "Keeping the skills in step: `aicb skills sync`"); that rewrites no source file either.
+- **A curated tool pool.** The server registers its whole tool surface but exposes a curated pool. Without further configuration that is the built-in `Default` profile with **54 tools** covering all nine task facets. The built-in `Full Select` profile serves the unnarrowed **72**: start the server with `--mcp-profile mcp-profile/full` for it. For a model with a small context window, the built-in `Local` profile serves **30** of the most-used tools with compact descriptions (`--mcp-profile mcp-profile/local`). The environment variable `AICB_MCP_TOOLS` overrides the pool for the process (`all`, `lean`, a comma-separated list of bundle names or tool class names such as `lean,model-export`, or one of the export host sets `model-export-only` and `model-export-live`) and wins over the active profile.
+- **Read-only with respect to your code.** Nothing any tool writes is anything Roslyn reads, so every answer is about the tree you wrote. Tools that persist something outside the analysis - `apply_solution_config`, `export_markdown`, `export_model`, `install_agent_hooks`, `save_session`, `remember_codebase`, `refresh_remembered`, `import_constellation` and `diff_review` with `recordRegressions: true` - say so in their own descriptions. Apart from the tools, the server itself keeps the aicb-written agent skill files of its own project in step with the tools it serves (see "Keeping the skills in step: `aicb skills sync`"); that rewrites no source file either.
 - **Nothing leaves your machine.** The server has no outbound network capability at all.
 
 ## 1.2 Starting the server: `aicb mcp`
@@ -21,12 +21,13 @@ The verb describes itself as:
 
 > `Start the MCP server (Model Context Protocol, stdio JSON-RPC) - for Claude Code / Cursor / Cline. It follows the active MCP profile of its config DB (--db-path); --mcp-profile pins which profile that is, for this process only.`
 
-You normally do not start it yourself - your MCP client starts it from its configuration. The command has exactly two options:
+You normally do not start it yourself - your MCP client starts it from its configuration. The command has three options:
 
 | Option | Effect | Default |
 |---|---|---|
 | `--db-path <file>` | Binds the server to a specific `aicb` configuration database and makes it profile-aware: `export_markdown` renders through the active MCP profile, the exposed tool set follows that profile, and its working style shapes the server instructions. The database also supplies the per-solution configuration (layer, exclusions, test detection). | none - the **standard configuration database is resolved automatically** |
 | `--mcp-profile <id>` | Pins the active MCP profile for **this process**. The pin is process-local: it writes nothing back, so a second server or the GUI keeps its own active profile. An unknown id aborts the start. | none - the profile marked active in the configuration database applies |
+| `--shared` | Uses the shared aicb server: this process only passes its client's messages to one aicb process per user and version (started on first use, see `aicb serve`), which holds each solution once for all its clients. The same as setting `AICB_SHARED=1`. If no shared server can be reached, the process serves alone, as without the switch. | off - the process serves its client alone |
 
 ### `--db-path` and the standard configuration database
 
@@ -94,6 +95,7 @@ All diagnostics go to stderr, never to the protocol channel. Whether you see the
 | Message | Meaning |
 |---|---|
 | `warning: MSBuild could not be registered (<reason>). analyze_solution/refresh_session will fail; the remaining tools stay usable.` | The MSBuild bootstrap failed. Analysis and session tools will not work; the rest of the tool surface does. |
+| `info: <note>` | MSBuild was registered, but not from the obvious place: when `DOTNET_ROOT` holds only SDKs newer than the runtime aicb runs on, aicb uses the newest SDK it can load from the other .NET installations it finds, and this line names it. MSBuild always comes from an installed .NET SDK; aicb ships no copy of its own. |
 | `MCP tool curation: <tool set>; spec=<spec>; active MCP profile=<profile>; session auto-refresh=<mode>; max response bytes=<n>; tool descriptions=<full\|compact>.` | Which pool is exposed right now (a static count under `AICB_MCP_TOOLS`, or the live profile count), the tool-set specification in effect, the profile, the session auto-refresh mode (`off`, `reactive` or `proactive`), the size ceiling of one answer, and whether the profile serves full or compact tool descriptions. |
 
 Exit codes of the verb:
@@ -114,7 +116,26 @@ Fatal background failures are reported on stderr as well, before the process goe
 
 Note: `Connection closed` is a channel problem, not a tool crash. Ordinary tool failures do not close the connection - they come back to the client as clean error responses.
 
-## 1.4 Connecting a client
+## 1.4 One shared server for several clients: `aicb serve`
+
+By default every client starts its own `aicb mcp` process, and every process loads the solutions it is asked about by itself. When several agents work on the same solution at once, the same analysis is then held several times. The shared server avoids that: `aicb serve` runs one aicb process per user and version that answers several MCP clients and loads each solution once for all of them.
+
+- **Connecting a client.** Add `--shared` to the client's `aicb mcp` command line (or set `AICB_SHARED=1` in its environment). That `aicb mcp` process then only passes its client's messages to the shared server, and starts it when none runs. If no shared server can be reached, it serves its client alone, exactly as without the switch. Nothing else in the client entry changes.
+- **Local only.** The shared server listens on a local channel of the current user (a named pipe on Windows, a Unix socket elsewhere), never on the network.
+- **Lifetime.** It ends by itself after its last client left, after `--idle-exit-minutes` (default 10; environment `AICB_SHARED_IDLE_EXIT_MINUTES`). A solution that no connection uses any more is unloaded after `--unclaimed-minutes` (default 15; environment `AICB_SHARED_UNCLAIMED_MINUTES`).
+- **Each connection keeps its own settings.** Its tool set, MCP profile, config database and footprint file are its own; only the analyses are shared. Relative paths in tool arguments are read against the client's folder. `close_session` ends only the caller's use of a solution while other connections still use it (its answer then reports `otherConnections`), and a connection's end also ends the files it asked `export_model` to keep current.
+- **Telling where you are.** On a shared connection, `server_info` carries a `Shared server: on.` line with the connection id and the process id.
+
+| Command | Effect |
+|---|---|
+| `aicb serve` | Runs the shared server in the foreground and prints its address and log path on stderr. |
+| `aicb serve --background` | Starts the shared server as a process of its own, prints `started <process id>` and returns at once. This is what `aicb mcp --shared` does when no server runs. |
+| `aicb serve --status` | Says whether a shared server of this version runs, with its process id, address and connections. |
+| `aicb serve --stop` | Stops the running shared server of this version. Its clients lose their connection and start a new server on their next start. |
+
+Note: the shared server is tested on Windows.
+
+## 1.5 Connecting a client
 
 ### The quick path: `aicb init`
 
@@ -200,7 +221,7 @@ The last row is the load-bearing rule: when the existing document does not parse
 2. Ask your agent for something concrete, for example *"find the callers of `OrderService.Submit`"*.
 3. Call `server_info` to confirm the connection took and to see the identity and drift report described below.
 
-## 1.5 Clients and protocol revisions
+## 1.6 Clients and protocol revisions
 
 The server serves both current MCP protocol revisions over stdio, from the same tool pool:
 
@@ -229,7 +250,7 @@ Two facts matter when a profile changes while a server is running:
 - A running server keeps the configuration it started with: the tool list, the instructions and the session auto-refresh mode are fixed at start. A profile edited in the GUI (or by another process writing the configuration database) reaches the server only after a restart or reconnect; until then `server_info` reports the pending change as CONFIG DRIFT.
 - `tools/list` carries caching hints: a time-to-live of **15 minutes** and a private cache scope (the list must not be shared between users). The server sends no `tools/list_changed` notification and does not declare one, so a client may keep its cached tool list until that time-to-live expires. Restart the server after changing the active profile, and reconnect the client.
 
-## 1.6 Server identity and handshake metadata
+## 1.7 Server identity and handshake metadata
 
 The server introduces itself to every client as:
 
@@ -242,7 +263,7 @@ The server introduces itself to every client as:
 
 The git commit the binary was built from is **not** part of the handshake. `server_info` reports it separately when the assembly's informational version carries one. Public installer, ZIP and dotnet-tool release builds deliberately omit it; development builds can include it. When present, it distinguishes binaries that share a version number; when absent, `server_info` does not guess.
 
-## 1.7 What your agent reads at the handshake
+## 1.8 What your agent reads at the handshake
 
 ### The delivered text
 
@@ -315,7 +336,7 @@ The guarantee is one number: a profile with exactly **one** guidance block is de
 
 Instructions are read **once**, at the handshake; the protocol has no instructions-changed notification. A profile edit therefore reaches the text at the next server start. In between, the `server_info` tool reports the change as CONFIG DRIFT - its signal that the running server serves a different configuration than the database now holds, and that a restart is due.
 
-## 1.8 Unknown arguments are disclosed, not rejected
+## 1.9 Unknown arguments are disclosed, not rejected
 
 The MCP SDK binds the arguments a tool knows and drops the rest without a word. When the mistyped name belongs to a **required** parameter, the call fails to bind and you get a visible error. When it belongs to an **optional** parameter, there is no signal at all: the call succeeds and answers a different question than the one you asked. A namespace filter that was silently dropped, for example, turns a local answer into a solution-wide one that reads like a local finding.
 

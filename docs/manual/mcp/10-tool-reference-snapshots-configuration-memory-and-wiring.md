@@ -8,7 +8,7 @@ This chapter documents the tools that persist and compare analyzed state, config
 
 **`dbPath` and the standard config database.** Several tools take an optional `dbPath` pointing at an aicb SQLite database. When a tool says "omit to use the server's standard config DB", the server falls back to the database it was started with - for the standalone `aicb mcp` command that is the same file the desktop GUI uses (`%APPDATA%/AIContextBuilder/user-data/aicb.acb`). A call without `dbPath` therefore reads and writes the database you actually work in; pass an explicit `dbPath` whenever the write should land elsewhere.
 
-**Pool membership.** The shipped `Default` MCP profile exposes 54 of the 82 registered tools. `Full Select` exposes the 72-tool lean core. `compare_public_api` is reached through the opt-in `api-surface` bundle or an `AICB_MCP_TOOLS` override. Nine uncatalogued tools are available only through that override: `import_constellation`, `inspect_session`, `list_constellations`, `list_remembered`, `list_run_templates`, `list_sessions`, `recall_codebase`, `refresh_remembered`, `remember_codebase`. The variable (`all`, `lean`, or a comma-separated list such as `MemoryTools,DbEntityTools`) replaces the profile's tool set rather than adding to it, so name every group you need. The final index states Default membership, not reachability through `Full Select`.
+**Pool membership.** The shipped `Default` MCP profile exposes 54 of the 84 registered tools. `Full Select` exposes the 72-tool lean core. `compare_public_api` is reached through the opt-in `api-surface` bundle, `export_model` and `close_session` through the opt-in `model-export` bundle, or each through an `AICB_MCP_TOOLS` override. Nine uncatalogued tools are available only through that override: `import_constellation`, `inspect_session`, `list_constellations`, `list_remembered`, `list_run_templates`, `list_sessions`, `recall_codebase`, `refresh_remembered`, `remember_codebase`. The variable (`all`, `lean`, or a comma-separated list of bundle or class names such as `lean,model-export` or `MemoryTools,DbEntityTools`) replaces the profile's tool set rather than adding to it, so name every group you need. The final index states Default membership, not reachability through `Full Select`.
 
 ## 10.1 Snapshots and comparison with a stored state
 
@@ -78,7 +78,7 @@ A snapshot is a persisted copy of the analyzed model of a solution inside an aic
 | `sessionId` | string | yes | - | The "after" side of the diff. |
 | `dbPath` | string? | no | `null` | The aicb database holding the saved snapshots. Omit for the server's standard config DB. |
 | `snapshotsBack` | int | no | `0` | `0` = newest saved snapshot, `1` = the one before it, etc. |
-| `scope` | string? | no | `null` | Restrict the diff to a namespace prefix (case-insensitive). |
+| `scope` | string? | no | `null` | Restrict the diff to a namespace or type-name prefix (case-insensitive). |
 | `includeInternal` | bool | no | `false` | Also diff the internal family, not only the externally visible public/protected contract. |
 
 **Response.**
@@ -145,21 +145,25 @@ Three per-solution settings decide how aicb reads your code: the **layer profile
 
 ### `apply_solution_config`
 
-**Purpose.** Apply a proposed layer, exclusion and test configuration: create a new custom layer profile, exclusion list and/or test profile (tagged with the source solution for provenance), activate them, and mark each touched slot as initialized.
+**Purpose.** Apply a proposed layer, exclusion and test configuration: create a new custom layer profile, exclusion list and/or test profile (tagged with the source solution for provenance), activate them, and mark each touched slot as initialized. It also writes the two sidecar-only settings: the domain map (`domainRulesJson`) and the sidecar's layer rules (`layerRulesJson`).
 
 **When to use it.** As the second half of the guided flow, using the material from `init_solution_config` or rules of your own.
 
 | Parameter | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session of the solution to configure. |
-| `dbPath` | string? | no | `null` | The config/master database to write into; created if missing. Omit to use the server's standard config DB (the GUI's). |
-| `proposalJson` | string? | no | `null` | A JSON object with `layerRules` and/or `exclusions` (see below). Omit for a test-only apply. |
-| `layerProfileName` | string? | no | `null` | Display name of the created layer profile. Omit for an auto-generated name. |
-| `exclusionListName` | string? | no | `null` | Display name of the created exclusion list. Omit for an auto-generated name. |
-| `layeringPolicy` | string? | no | `null` (`Advisory`) | `Advisory` or `Strict`. |
-| `testProposalJson` | string? | no | `null` | A JSON object with `testProjectRules` and `testAttributeNames`; the rules match **project** names. Mutually exclusive with `testPreset`. |
-| `testPreset` | string? | no | `null` | Shortcut: clone a built-in test profile (`xunit`, `nunit`, `mstest`, `default`) into a custom per-solution profile. Mutually exclusive with `testProposalJson`. |
-| `testProfileName` | string? | no | `null` | Display name of the created test profile. Omit for an auto-generated name. |
+| `dbPath` | string | no | - | The config/master database to write into; created if missing. Omit to use the server's standard config DB (the GUI's). |
+| `proposalJson` | string | no | - | A JSON object with `layerRules` and/or `exclusions` (see below). Omit for a test-only apply. |
+| `layerProfileName` | string | no | - | Display name of the created layer profile. Omit for an auto-generated name. |
+| `exclusionListName` | string | no | - | Display name of the created exclusion list. Omit for an auto-generated name. |
+| `layeringPolicy` | string | no | - (`Advisory`) | `Advisory` or `Strict`. |
+| `testProposalJson` | string | no | - | A JSON object with `testProjectRules` and `testAttributeNames`; the rules match **project** names. Mutually exclusive with `testPreset`. |
+| `testPreset` | string | no | - | Shortcut: clone a built-in test profile (`xunit`, `nunit`, `mstest`, `default`) into a custom per-solution profile. Mutually exclusive with `testProposalJson`. |
+| `testProfileName` | string | no | - | Display name of the created test profile. Omit for an auto-generated name. |
+| `domainRulesJson` | string | no | - | A domain map that replaces the sidecar's: a JSON array such as `[{"namespace":"Shop.Billing","project":"Shop","domain":"Billing"}]`; each entry needs a domain and a namespace prefix, a project name or both. `[]` removes the map. Omit to keep the map the sidecar holds. `export_model` uses it for the domain of a type. |
+| `layerRulesJson` | string | no | - | Layer rules that replace the sidecar's: a JSON array such as `[{"pattern":"Shop.Domain","matchType":"StartsWith","layer":"Domain"}]` (`matchType` as below, `Contains` when absent). An optional `"project"` restricts a rule to the types of that project. `layeringPolicy` sets their policy (omitted: the file's). `[]` removes the rules and their policy. Not combined with `proposalJson`, `testProposalJson` or `testPreset`. Omit to keep the sidecar's rules. |
+
+The optional text parameters are listed in the schema as plain strings, without a `null` type or a `null` default; a `null` argument is still accepted and means the same as leaving the parameter out.
 
 `proposalJson` shape:
 
@@ -182,7 +186,7 @@ Three per-solution settings decide how aicb reads your code: the **layer profile
 ```
 
 **Response.**
-- `layerProfileInitialized`, `layerProfileId`, `layerProfileName`, `layerRuleCount`.
+- `layerProfileInitialized`, `layerProfileId`, `layerProfileName`, `layerRuleCount`. The profile, list and test-profile ids and names are left out when the call did not set them, instead of being written as `null`.
 - `exclusionListInitialized`, `exclusionListId`, `exclusionListName`, `exclusionRuleCount`.
 - `testProfileInitialized`, `testProfileId`, `testProfileName`, `testProjectRuleCount`.
 - `warnings` - non-fatal problems, including a failed sidecar write.
@@ -190,6 +194,9 @@ Three per-solution settings decide how aicb reads your code: the **layer profile
 
 **Notes and limits.**
 - At least one axis must be non-empty; empty arrays and slots are skipped, and a proposal that leaves all three axes empty is rejected with a message naming the accepted forms.
+- **Sidecar-only calls.** A call that names only `domainRulesJson` and/or `layerRulesJson` writes the `.aicb.json` sidecar alone: no database, and the solution is not loaded. It keeps every other axis of the sidecar, refuses unusable entries, and `[]` removes the map or the rules; an answer that dropped a `Strict` layering policy this way warns. This is the form a server started with `AICB_MCP_TOOLS=model-export-only` can use.
+- **Layer rules for one project.** A layer rule can carry an optional `project`, so it applies only to that project's types (case and a target-framework suffix such as `(net8.0)` are ignored). This works in the sidecar, in `layerRulesJson` and in every answer that reports layers, and the desktop app keeps such a restriction when it saves a layer profile.
+- The sidecar is written as UTF-8 without a byte order mark. Editing it makes the session stale, and the next refresh reads it again.
 - Every rule of the proposal is applied; no list is cut at a fixed length, so `layerRuleCount` and the other counts in the answer can exceed 80. (The desktop app's layer wizard keeps the first 80 rules per list of a model's answer and says so in a warning.)
 - Auto-generated display names follow the pattern `LLM init (<solution name>) - layers`, `- exclusions` and `- tests`.
 - The tool writes to **two places at once**: the config database, and the git-tracked `<SolutionName>.aicb.json` sidecar next to the .sln. The returned `sidecarPath` comes with the explicit request to commit it, so the portable configuration travels with the repository. A later database-free analysis consumes its layer/exclusion fallback and analysis scope; the sidecar test definition is setup material rather than part of that resolution chain. This sidecar write is headless and does not ask for overwrite confirmation, unlike the GUI's export.
@@ -422,7 +429,7 @@ Example:
 }
 ```
 
-**Response.** `{ results: [ { tool, ok, result | error | omitted, note } ], count, okCount, omittedCount }`, with `omittedCount` present only when some answer was omitted by the response budget (see "`batch`: many read-only queries in one round-trip").
+**Response.** `{ results: [ { tool, ok, result | error | omitted, summary, note } ], count, okCount, omittedCount }`, with `omittedCount` present only when some answer was omitted by the response budget (see "`batch`: many read-only queries in one round-trip"). An omitted JSON answer keeps its counts under `summary` where the budget has room left.
 - Each sub-query is isolated: a failing one reports `ok: false` plus an `error`, while the others still return normally. One bad query never fails the batch.
 - A JSON-returning tool's result is nested as a JSON object; a Markdown-returning tool's result (for example `get_context` or `explain_symbol`) is the Markdown string.
 - `note` carries the sub-query's ignored-arguments disclosure: an argument name the tool does not declare was dropped, and the note names it (up to eight names, then a count) and lists the tool's real parameters. The field is omitted when there is nothing to disclose.
@@ -432,9 +439,11 @@ Example:
 - The response budget is about 9,000 tokens. A result larger than that, or one that would push the running total over it, is replaced by `ok: false` with its measured size and a pointer to call that tool directly (slice tools accept a smaller `budget`). The work has already been done; only the response is trimmed. In practice this only affects the slice tools (`get_context`, `explain_symbol`, `pack_for_task`).
 - The maximum is 16 sub-queries per call; a larger array fails the whole call with a message telling you to split it. An empty `queries` array fails the whole call as well. A bad `sessionId` fails the whole call once, up front. A cancellation aborts the whole call and is never reported as a sub-query error.
 - Sub-queries run sequentially, in the order you list them.
-- **Only read-only query tools can be dispatched.** The registry holds 48 tools: `architecture_overview`, `assert_absence`, `call_graph`, `calls_external`, `check_doc_drift`, `check_pattern_drift`, `confidence_map`, `coverage_gaps`, `describe_api_surface`, `detect_circular_dependencies`, `explain_symbol`, `find_binding_usages`, `find_by_attribute`, `find_by_code_traits`, `find_by_complexity_and_coverage`, `find_by_concurrency_risk`, `find_by_event_subscription`, `find_by_resource_leak`, `find_by_returns_semantic`, `find_by_semantics`, `find_by_side_effects`, `find_dead_code`, `find_god_objects`, `find_implementations`, `find_overrides`, `find_production_dead`, `find_resource_usages`, `find_structural_twins`, `find_symbol`, `find_tests_for`, `find_unresolved_bindings`, `find_usages`, `get_context`, `get_diagnostics`, `get_insight`, `get_type_hierarchy`, `impact_of_change`, `instantiation_sites`, `lifecycle_of`, `list_insight_producers`, `list_insights`, `pack_for_task`, `resolve_injection`, `solution_metrics`, `symbol_metrics`, `symbol_signature`, `trace_flow`, `type_dependency_path`.
+- **Only read-only query tools can be dispatched.** The registry holds 49 tools: `architecture_overview`, `assert_absence`, `call_graph`, `calls_external`, `check_doc_drift`, `check_pattern_drift`, `confidence_map`, `coverage_gaps`, `describe_api_surface`, `detect_circular_dependencies`, `explain_symbol`, `find_binding_usages`, `find_by_attribute`, `find_by_code_traits`, `find_by_complexity_and_coverage`, `find_by_concurrency_risk`, `find_by_event_subscription`, `find_by_resource_leak`, `find_by_returns_semantic`, `find_by_semantics`, `find_by_side_effects`, `find_dead_code`, `find_god_objects`, `find_implementations`, `find_overrides`, `find_production_dead`, `find_resource_usages`, `find_structural_twins`, `find_symbol`, `find_tests_for`, `find_unresolved_bindings`, `find_usages`, `get_context`, `get_diagnostics`, `get_insight`, `get_type_hierarchy`, `impact_of_change`, `instantiation_sites`, `lifecycle_of`, `list_insight_producers`, `list_insights`, `list_skills`, `pack_for_task`, `resolve_injection`, `solution_metrics`, `symbol_metrics`, `symbol_signature`, `trace_flow`, `type_dependency_path`. `list_skills` takes no session; as a sub-query it ignores the shared one.
 - A tool that is read-only and in the registry but outside the **active profile's pool** is refused per item with its own message: the active pool governs `batch` exactly as it governs a direct call. Under the `Default` profile this affects several registry entries, so check `list_skills` for the active pool before assuming a name is callable.
 - The refusal message for a name outside the registry names the four kinds of reason a tool can be excluded, and the names in each bracket are **examples, not the whole group** - a tool's absence from them does not mean it writes anything. The kinds are: (1) it mutates session state or writes (`analyze_solution`, `refresh_session`, `apply_solution_config`, `save_session`, `remember_codebase`, `export_markdown`, `install_agent_hooks`) - the security boundary; (2) it needs a second state, another session or a stored snapshot (`semantic_diff`, `diff_review`, `verify_claim`, `compare_with_previous`); (3) `batch` and `measure` themselves (recursion); (4) it is read-only but a poor batch member (`evaluate_change_set`, `init_solution_config`, `prepare_task`, `review_context`) - heavyweight walks, renderers and multi-file payloads whose answers would routinely exceed the response budget.
+- A refused tool that takes no session at all (`docs`, `server_info`, `list_mcp_profiles`, `usage_report`) is not given the four reasons; its refusal says that it takes no session and should be called directly.
+- A value of the wrong type for an argument fails that sub-query with an error naming the argument; it is never replaced by the default.
 - The trailing `Available:` line of a refusal lists every tool the dispatch registry knows, which can include tools the active profile does not expose. Treat it as a spelling aid, not as the active pool.
 - A tool used only through `batch` still appears in the usage statistics: the batch call records the tools it dispatched, so such a tool is visible even though it has no call row of its own.
 - `batch` is part of the navigation core and therefore always available.
@@ -467,7 +476,7 @@ Example:
 
 ## 10.7 Alphabetical index of all tools
 
-The table lists every tool the server registers, the group it belongs to, and whether the shipped `Default` MCP profile exposes it. A `no` does not mean the tool is unavailable, but the route differs: facet-menu tools are reachable through `Full Select`; `compare_public_api` needs the `api-surface` bundle or `AICB_MCP_TOOLS`; and the nine uncatalogued tools listed above require `AICB_MCP_TOOLS`.
+The table lists every tool the server registers, the group it belongs to, and whether the shipped `Default` MCP profile exposes it. A `no` does not mean the tool is unavailable, but the route differs: facet-menu tools are reachable through `Full Select`; `compare_public_api` needs the `api-surface` bundle or `AICB_MCP_TOOLS`; `close_session` and `export_model` need the `model-export` bundle or `AICB_MCP_TOOLS`; and the nine uncatalogued tools listed above require `AICB_MCP_TOOLS`.
 
 | Tool | Group | In Default profile |
 |---|---|---|
@@ -481,6 +490,7 @@ The table lists every tool the server registers, the group it belongs to, and wh
 | `check_doc_drift` | Patterns and documentation drift | no |
 | `check_pattern_drift` | Patterns and documentation drift | no |
 | `check_solution_config_drift` | Solution configuration | yes |
+| `close_session` | Session and analysis | no |
 | `compare_public_api` | Diff, review and change gates | no |
 | `compare_with_previous` | Snapshots and comparison | yes |
 | `confidence_map` | Fact queries | no |
@@ -493,6 +503,7 @@ The table lists every tool the server registers, the group it belongs to, and wh
 | `evaluate_change_set` | Diff, review and change gates | yes |
 | `explain_symbol` | Symbol lookup and signatures | yes |
 | `export_markdown` | Packing and exporting context | yes |
+| `export_model` | Packing and exporting context | no |
 | `find_binding_usages` | Markup (XAML/AXAML) | yes |
 | `find_by_attribute` | Fact queries | yes |
 | `find_by_code_traits` | Fact queries | no |

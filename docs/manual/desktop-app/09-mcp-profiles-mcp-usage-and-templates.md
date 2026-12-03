@@ -114,7 +114,9 @@ Unfolding a row reveals:
 
 When a change takes effect - tooltip:
 
-> `Tool set and instructions are applied at server start - a change needs a server restart. The template assignment applies live per call.`
+> `Tool set and instructions are applied at server start - a change needs a server restart. The template assignment is resolved per call, but from the profiles and templates the server read at its start: a changed assignment, and a template edited on the Templates page, also apply at its next start.`
+
+The tooltip of each template picker ends with the same reminder: a running MCP server keeps the profiles and templates it read at its start, so a change here applies at its next start.
 
 **To trim a facet's menu step by step:**
 
@@ -155,7 +157,14 @@ The warning is counted on the *effective* tool list, not on how many checkboxes 
 
 > `Project-type extras outside the task facets. Enabling a bundle adds its tools on top of the facet menus.`
 
-Each bundle has a switch and a pill naming the number of tools it adds. The current catalog contains one opt-in bundle: `Public API compatibility`, which adds `compare_public_api` (breaking public-API changes between two built assemblies). Bundles are applied at server start; if the `AICB_MCP_TOOLS` environment variable is set, it still overrides the whole profile composition.
+Each bundle has a switch and a pill naming the number of tools it adds. The current catalog contains two opt-in bundles:
+
+| Bundle | Adds | For |
+|---|---|---|
+| `Public API compatibility` | `compare_public_api` (pill `1 tool`) | Breaking public-API changes between two built assemblies. |
+| `Structure model export` | `export_model` and `close_session` (pill `2 tools`) | Writing the analysed structure of a solution as one JSON file for a viewer that reads it from disk, such as CodeCivitas, and freeing a solution's analysis when you are done with it. The MCP manual describes both tools. |
+
+Hover a bundle to see the tools it adds. Bundles are applied at server start; if the `AICB_MCP_TOOLS` environment variable is set, it still overrides the whole profile composition (outside the app, `AICB_MCP_TOOLS=lean,model-export` gives the complete 72-tool lean core plus this bundle's two tools, 74 in all - not the default profile's pool).
 
 **`Effective tools/list`** - a read-only preview:
 
@@ -228,7 +237,7 @@ The tab carries a warning banner:
 
 > `A running MCP server keeps serving what it read at startup - a changed active profile applies only after a restart, and the project's agent skills follow at the next agent start.`
 
-Its tooltip adds how the skills follow: the project's aicb skill files are written for what the server serves, so the server rewrites them after its first session and the Claude Code session-start hook before the first prompt - unless `Keep agent skill files in sync` is off on the `General` settings page, in which case `aicb skills sync` does it when you run it.
+Its tooltip adds how the skills follow: the project's aicb skill files are written for what the server serves, so the server rewrites them after its first session and the Claude Code session-start hook before the first prompt - unless `Keep agent skill files in sync` is off on the `General` settings page, in which case `aicb skills sync` does it when you run it. It also says that the facet template assignments are resolved per call from the profiles and templates the server read at its start, so a changed assignment and an edited template or expansion strategy apply after a restart too.
 
 **`Guidance Styles`** - working styles that cut across every kind of work:
 
@@ -308,7 +317,7 @@ Below the header, a statistics strip aggregates the **live** table:
 |---|---|
 | `Calls` | Total recorded calls. |
 | `Guided failures` | Calls that failed with `McpException`: the tool refused on purpose (an expired session, an unknown token). Not a defect. Shows a count and a share of all calls. |
-| `Argument binding` | Calls the SDK's argument binding rejected because the caller named an argument the tool does not have. The call never reached the tool, so it is neither a defect nor a refusal. A count here means the argument surface confused somebody. |
+| `Argument binding` | Calls the SDK's argument binding rejected because the caller named an argument the tool does not have, or passed a value of the wrong type. The call never reached the tool, so it is neither a defect nor a refusal. A count here means the argument surface confused somebody. |
 | `Defect suspicion` | Calls that failed with any other exception type - a defect suspicion worth chasing. The `Errors` region breaks it down. |
 | `Pool covered` | Tools of the active profile's pool with at least one recorded call, out of the pool's size (shown as a muted `of N`). Deliberately not the same figure as the header's tool count, which counts every tool the recording ever saw. Without an active profile the pool is unknown and the figure stands alone as the plain count of tools that were called. |
 | `Sessions` | Number of distinct sessions that recorded calls. |
@@ -329,7 +338,7 @@ At the bottom, the status line names the database file, its schema version and t
 | `Calls` | How often the tool was called **directly**. Sub-queries inside a `batch` are not in here - they are the `Batch` column. A muted row ran neither way. |
 | `Batch` | How often the tool was **dispatched as a sub-query inside a batch**. Those calls record no row of their own, so before this column a tool used only through `batch` read as never called. Read it as attempts, not runs: a sub-query the active profile refused, or one that failed on its arguments, is counted here too. `measure` is excluded - it runs the tool fully, but the caller consumes the size of the answer rather than the answer. |
 | `Guided` | Failures the tool raised on purpose (`McpException`): an expired session, an unknown token. Not defects. |
-| `Binding` | Calls rejected by argument binding: the caller named an argument this tool does not have, so the call never reached it. Counted out of `Defect`. |
+| `Binding` | Calls rejected by argument binding: the caller named an argument this tool does not have or passed a value of the wrong type, so the call never reached it. Counted out of `Defect`. |
 | `Defect` | Failures with any other exception type: defect suspicions. The `Errors` region names each type. |
 | `p50 ms`, `p90 ms` | Median and 90th-percentile latency. |
 | `max ms` | The single worst call, usually a cold start. Muted on purpose: it is an outlier, not the typical case. |
@@ -480,6 +489,8 @@ Built-in templates are editable. Saving one sets the `Overridden` pill; `Restore
 
 If the selected template is used by one or more open sessions, a non-blocking hint banner appears: `1 open session uses this template. You can edit it - your changes take effect the next time that session runs.` (or the plural form for several sessions). The template stays fully editable.
 
+Above it, an information banner states when an edit reaches the other hosts: `This app reads a saved template at once, the command line at its next run. A running MCP server keeps the templates it read at its start and applies a change at its next start.` Its tooltip adds that every MCP server (one per AI session) reads the templates once and keeps them, so restart the server or reconnect the agent to apply an edit; the same holds for the expansion strategies a template points to and for the template choice on the `MCP Profiles` page.
+
 The editor is organized into four sections:
 
 **`Prompt & MD profile`**
@@ -571,8 +582,7 @@ When a change takes effect:
 |---|---|
 | Immediately on save | Font family, font size/zoom, theme, the tooltip switch and the tooltip delay. |
 | At the next start of the app | Base path, LLM retry values, the theme in some individual panels. |
-| At the next start of the MCP server | The MCP tool set, the MCP instructions, the tool descriptions, the auto-refresh mode and usage recording (automatic skill sync is checked each time it would run). |
-| Live per MCP call | A profile's context-template assignment. |
+| At the next start of the MCP server | The MCP tool set, the MCP instructions, the tool descriptions, the auto-refresh mode and usage recording (automatic skill sync is checked each time it would run), a profile's context-template assignment, and edited context templates and expansion strategies. The server resolves the template per call, but from the profiles and templates it read at its start. |
 | The next time a tab is opened | Default layer profile, default exclusion list, default graph layout. |
 
 Note: the application database is shared with the standalone MCP server. A schema update is applied by whichever host opens the database first after the update, and it applies to all instances that use that database at once. If you keep long-lived copies of the database, make sure they are backed up before you update.

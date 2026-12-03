@@ -127,9 +127,13 @@ The file carries the **content** of a configuration - patterns, names, rules - a
 ```json
 {
   "layerRules": [
-    { "pattern": ".Application.", "matchType": "Contains", "layer": "Application" }
+    { "pattern": ".Application.", "matchType": "Contains", "layer": "Application" },
+    { "pattern": "Shop.Domain", "matchType": "StartsWith", "layer": "Domain", "project": "Shop" }
   ],
   "layeringPolicy": "Strict",
+  "domainRules": [
+    { "namespace": "Shop.Billing", "project": "Shop", "domain": "Billing" }
+  ],
   "exclusions": [
     { "pattern": "System.", "matchType": "StartsWith" }
   ],
@@ -151,8 +155,9 @@ The file carries the **content** of a configuration - patterns, names, rules - a
 
 | Key | Form | Meaning | When omitted |
 |---|---|---|---|
-| `layerRules` | array of `{ pattern, matchType, layer }` | Namespace pattern → architecture layer. The first matching rule wins. | The layer axis is unset. `matchType` defaults to `Contains`. |
+| `layerRules` | array of `{ pattern, matchType, layer, project? }` | Namespace pattern → architecture layer. The first matching rule wins. A rule with `project` applies only to the types of that project (case and a target-framework suffix ignored). | The layer axis is unset. `matchType` defaults to `Contains`. |
 | `layeringPolicy` | `"Advisory"` or `"Strict"` | How a layer violation is reported. `Advisory` = warning, `Strict` = critical (acts as a gate). | `Advisory`. The key is only written when the value is not `Advisory`, so an advisory file stays byte-identical to older files. |
+| `domainRules` | array of `{ namespace?, project?, domain }` | The domain map that `export_model` reads: which domain the types of a namespace prefix, a project, or both belong to. Each entry needs a domain and a namespace prefix, a project name or both. The analysis itself does not read it, and it has no database counterpart. | No domain map. |
 | `exclusions` | array of `{ pattern, matchType }` | Namespace patterns the analysis skips. | The exclusion axis is unset, and so it is for an empty array `[]`: the list beneath applies. `matchType` defaults to `StartsWith`. |
 | `keepNamespaces` | array of `{ pattern, matchType }` | Keep rules: a namespace they match is never excluded. Alone, they keep the built-in list in force beneath them. | No keep rules. Versions before 0.5.501.1 ignore this key and drop it when they rewrite the file. |
 | `exclusionsDisabled` | `true` | The opt-out: exclude nothing. Written for a solution set to exclude nothing, and for a list whose rules are all empty. | The exclusion axis follows `exclusions`. |
@@ -165,7 +170,7 @@ The file carries the **content** of a configuration - patterns, names, rules - a
 
 The allowed `matchType` values are `Contains`, `StartsWith`, `EndsWith` and `Exact`; on reading they are matched case-insensitively. `apply_solution_config` rejects an invalid value; in a hand-edited file an unparsable value falls back to the axis default.
 
-Note: `layeringPolicy` belongs to the layer axis, `keepNamespaces` and `exclusionsDisabled` to the exclusion axis, and `testProjectRules` plus `testAttributeNames` together are the test axis. That makes eleven keys but seven axes: layer, exclusions, test, auto-init, suppressions, analysis scope and build platform. A keep rule written inside `exclusions` (`"keep": true`) is refused as a broken file; `apply_solution_config` moves such a rule to `keepNamespaces` when it rewrites the file.
+Note: `layeringPolicy` belongs to the layer axis, `keepNamespaces` and `exclusionsDisabled` to the exclusion axis, and `testProjectRules` plus `testAttributeNames` together are the test axis. That makes twelve keys but eight axes: layer, domain map, exclusions, test, auto-init, suppressions, analysis scope and build platform. A keep rule written inside `exclusions` (`"keep": true`) is refused as a broken file; `apply_solution_config` moves such a rule to `keepNamespaces` when it rewrites the file.
 
 ### The analysis scope, written by hand
 
@@ -183,7 +188,7 @@ The symbol inventory is unchanged - every symbol a query can name is still there
 
 - In the graphical interface, select the solution on the `Workspace` page and use `Export Config`. It writes the active layer profile, exclusion list, test profile, your triage decisions and the auto-init flags to the sidecar. If the file already exists you are asked before it is overwritten; then it keeps the suppressions only the file holds (but not one you lifted in the Insights panel) and the file's settings for every axis the solution has no choice of its own for, and the confirmation names what it kept and counts what it wrote. A file it cannot read is left untouched and the export is refused. The confirmation reminds you to commit it. Headless analysis auto-discovers the sidecar without `--db-path`, but applies each field according to the per-axis matrix below rather than treating the whole file as one profile.
 - `Import Config` reads the layer rules, the exclusions with their keep rules and `exclusionsDisabled`, and the test axis from a selected JSON/sidecar file and applies them to the selected solution: it creates and activates a custom layer profile, exclusion list and test profile, and keeps a `Strict` layering policy. It does not import the suppressions, auto-init flags, analysis-scope key or platform key.
-- `apply_solution_config` writes the configuration database and the sidecar together and returns the path. It keeps the existing file's settings for every axis the call does not set. When the existing file cannot be read, the call is refused before anything is written; a file that becomes unreadable while the database is written is left alone, and a warning says the file was not written.
+- `apply_solution_config` writes the configuration database and the sidecar together and returns the path. It keeps the existing file's settings for every axis the call does not set. Its `domainRulesJson` (the domain map) and `layerRulesJson` (the layer rules, with their optional `project`) live in the sidecar alone: a call that names only them writes no database and loads no solution, and `[]` removes the map or the rules. When the existing file cannot be read, the call is refused before anything is written; a file that becomes unreadable while the database is written is left alone, and a warning says the file was not written.
 - You can edit the file by hand; it is designed for that.
 
 Note: `aicb init` does not write the sidecar, and neither does `init_solution_config` - the latter only gathers proposal material. The file is written by `Export Config`, by `apply_solution_config`, or by you.
@@ -194,8 +199,8 @@ Note: `aicb init` does not write the sidecar, and neither does `init_solution_co
 - The one deliberate exception is `suppressions`: it is read entry by entry, and a malformed entry costs only that entry. A suppression optimizes what a reader has to look at, while a broken layer or exclusion rule would silently change what the analysis reports, so those still fail the whole file.
 - Comments and trailing commas are accepted, as are differently-cased key names and enum names. Numeric enum values are rejected, so `"layeringPolicy": "7"` does not silently become something.
 - There are no key aliases. `layer_rules` is not `layerRules`: an unknown key configures no axis, and a file with no axis at all is not treated as a sidecar.
-- A file with content on none of the six content axes (layer, exclusions, test, suppressions, analysis scope, build platform) loads as "no sidecar"; a file holding only `designTimeBuildPlatform` is a valid sidecar. The `autoInit` flags ride along with a content-bearing file; a file containing only flags is neither written nor read.
-- Writing **replaces** the whole file, from one read of the file as it stands: axes the writer does not set and keys it does not know are carried over unchanged, and a file it cannot read - malformed, locked, or holding a keep rule inside `exclusions` - is not rewritten at all. Axes that are not present are omitted, so a file that uses only the original two axes stays byte-identical to the older format. `analyzePreferredTfmOnly` is written back exactly as it came in, including an explicit `false`, `designTimeBuildPlatform` is carried over unchanged, and the test attribute names keep the spelling the file has. No rule with an empty pattern or layer is written. The write is atomic (a temporary file of its own, then a replace), UTF-8, indented and camelCase; temporary files an interrupted write left are removed.
+- A file with content on none of the seven content axes (layer, domain map, exclusions, test, suppressions, analysis scope, build platform) loads as "no sidecar"; a file holding only `designTimeBuildPlatform`, or only `domainRules`, is a valid sidecar. The `autoInit` flags ride along with a content-bearing file; a file containing only flags is neither written nor read.
+- Writing **replaces** the whole file, from one read of the file as it stands: axes the writer does not set and keys it does not know are carried over unchanged, and a file it cannot read - malformed, locked, or holding a keep rule inside `exclusions` - is not rewritten at all. Axes that are not present are omitted, so a file that uses only the original two axes stays byte-identical to the older format. `analyzePreferredTfmOnly` is written back exactly as it came in, including an explicit `false`, `designTimeBuildPlatform` is carried over unchanged, and the test attribute names keep the spelling the file has. No rule with an empty pattern or layer is written. The write is atomic (a temporary file of its own, then a replace), UTF-8 without a byte order mark, indented and camelCase; temporary files an interrupted write left are removed.
 
 ### Which axis wins
 
@@ -210,12 +215,13 @@ The sidecar does not outrank everything - the precedence differs per axis:
 | Suppressions | database, shared through the sidecar export | not evaluated |
 | Analysis scope | sidecar only | sidecar only |
 | Build platform | sidecar, else the built-in rule | sidecar, else the built-in rule (the MCP server follows the same order) |
+| Domain map | not used | not used; only `export_model` reads it, from the sidecar |
 
 Note: in `aicb analyze`, a database entry wins over the sidecar only where it is a choice. A per-solution choice always is, even when it names a built-in entry: a per-solution `No mapping`, the default test profile or an empty exclusion list set for this solution opts it out of the sidecar. A database that only holds the built-in defaults - the `Empty` layer preset as global default, the global default test profile, and no global exclusion list at all (the built-in fallback) - counts as nothing configured, so the committed sidecar wins over it. A global exclusion list that is set, even to the built-in `BCL default` by name, counts as a choice. The MCP server resolves the layer profile, the exclusions and the test profile in the same order, and `solution_config_status` names the source in force for each.
 
-Note: the analysis scope is not part of the file-set hash with which AICB decides whether a stored snapshot can be reused. `aicb analyze` therefore prints a note when a snapshot is reused although the scope may have changed since it was written, and points you to `--force`. The same holds for `designTimeBuildPlatform`: a snapshot holds the facts of the platform it was loaded at, and `aicb analyze` says so on a snapshot hit. When the sidecar names a platform, `aicb analyze` also prints it before the analysis, a refused value as a warning.
+Note: the solution's own `.aicb.json` is part of the file-set hash with which AICB decides whether a stored snapshot can be reused, so an edit of the file - of the analysis scope or the platform, for example - makes the next `aicb analyze` analyze again. Only where the sidecar lies outside the folder that hash covers (a `.slnf` beside a folder it does not walk) does `aicb analyze` print a note on a snapshot hit that the snapshot may have been analyzed under another scope or platform, and point you to `--force`. When the sidecar names a platform, `aicb analyze` also prints it before the analysis, a refused value as a warning.
 
-Note: after an edit of `designTimeBuildPlatform` alone, an unforced `refresh_session` keeps the platform the session was loaded at, because the `.aicb.json` is not a source file; `refresh_session(force: true)` always reloads the solution through MSBuild and applies the edited value. A new session, or a refresh that reloads the solution for another reason, reads it too.
+Note: an edit of the `.aicb.json` makes an MCP session stale. The next refresh - automatic or `refresh_session` - reloads the solution and reads the configuration again, so an edited `designTimeBuildPlatform` takes effect without `force: true`. A configuration the database sets for an axis still wins over the sidecar, as described above.
 
 ## 7.4 How settings are resolved
 
@@ -266,7 +272,7 @@ built-in defaults  <  aicb.mcp.json  <  environment variable
 
 | Key | Meaning |
 |---|---|
-| `toolSpec` | Which tools the server exposes: `"lean"`, `"all"`, or a comma-separated list of tool group names. Not set = the active profile's pool. |
+| `toolSpec` | Which tools the server exposes, in the grammar of `AICB_MCP_TOOLS`: `"lean"`, `"all"`, or a comma-separated list of bundle or tool group names. Not set = the active profile's pool. |
 | `sessionCache.ttlMinutes` | How long an analyzed session is kept, in minutes, sliding from the last access. |
 | `sessionCache.maxSessions` | How many sessions are held at the same time. |
 | `sessionCache.sweepMinutes` | Interval of the background cleanup, in minutes. |
@@ -275,7 +281,9 @@ Environment variables override the file for the process they are set in:
 
 | Variable | Effect |
 |---|---|
-| `AICB_MCP_TOOLS` | Tool selection: `all` exposes every tool including the opt-in infrastructure tools; literal `lean` exposes the complete 72-tool lean core; a comma-separated list of tool group names narrows the selection; unset = no override, so the active profile's pool applies. |
+| `AICB_MCP_TOOLS` | Tool selection: `all` exposes every tool including the opt-in infrastructure tools; literal `lean` exposes the complete 72-tool lean core; a comma-separated list of bundle names (from `list_skills`) and tool group names narrows or extends the selection, for example `lean,model-export`; `model-export-only` and `model-export-live` start a server for a model viewer; unset = no override, so the active profile's pool applies. |
+| `AICB_SHARED` | `1` makes `aicb mcp` use the shared server, as `--shared` does. |
+| `AICB_FOOTPRINT_DIR` | A folder: every aicb process then records the tool calls that name a symbol there (see "Environment variables" in the command-line reference). |
 | `AICB_MCP_SESSION` | Session cache, for example `ttlMinutes=120,maxSessions=4,sweepMinutes=15`. |
 | `AICB_MCP_AUTO_REFRESH` | Overrides the automatic-refresh mode for this server process (`off`, `reactive`, `proactive`). |
 | `AICB_MCP_ERROR_TEXT` | Set to `off` to record only the exception type in the server's usage report, not the message. |
@@ -314,7 +322,7 @@ Both MCP paths floor the value at 8,000 tokens. The active MCP profile's token b
 - Two memory settings sit under `Settings > General > Session & Analysis`. `Source file cache (MB)` bounds the memory each aicb process uses to keep source file texts between reads: 16 to 1024 MB, default 64; the desktop app applies a change on save and on a database switch, and a running MCP server at its next start. `MCP: release idle Roslyn solution after (minutes)` sets how long an MCP session nobody has used keeps its loaded Roslyn solution before releasing it (the analysis is kept): 5 to 600 minutes, default 30, one value for every MCP profile. An operator value in `aicb.mcp.json` (`sessionCache.idleReleaseMinutes`) or in `AICB_MCP_SESSION` (`idleReleaseMinutes=`) takes precedence over it, and a running MCP server applies a change at its next start.
 - The MCP server reads the active MCP profile and the automatic-refresh mode once at start, so restart the server for a change to apply - the tool list and the server instructions are delivered when a client connects. The `AICB_MCP_AUTO_REFRESH` environment variable overrides the mode for one process. If the active profile changed since the server started, `server_info` reports the pending change. `aicb mcp --mcp-profile <id>` pins which profile a server process uses; the pin is process-local and writes nothing back.
 - The two switches under `Settings > General > MCP Server` are both on by default. `Record MCP tool usage` is read by an MCP server at its start, so a running server applies a change at its next start. `Keep agent skill files in sync` is checked each time an automatic sync would run (the server's first session in its own project, a fresh Claude Code session), so a change applies from then on. When the recording switch changed after the server started, `server_info` shows a `SETTINGS DRIFT` line.
-- A session that has already been analyzed keeps the configuration it was analyzed with (see "Sessions and staleness"). `refresh_session` deliberately reuses the session's layer profile, exclusion list and analysis scope instead of re-reading the sidecar, so editing the sidecar does not change a running session. Analyze the solution again, or use `refresh_remembered`, which returns a new session and reads the sidecar again.
+- A session that has already been analyzed keeps the configuration it was analyzed with (see "Sessions and staleness") until something changes it. Editing the solution's `.aicb.json` does: the session reads as stale, and its next refresh reads the configuration again. A change made only in the configuration database does not make the session stale; `refresh_session(force: true)` reads the configuration again, and so does a new analysis or `refresh_remembered`, which returns a new session.
 - The run-confirmation threshold under `Settings > General > Run Confirmation` is read at each run, so a change applies immediately. Note: the value `0` means that every Iteration or Preselection run asks for confirmation; manual runs are never asked. There is no "never ask" value. Enter a very high number if you want to switch the pre-flight confirmation off.
 
 ---

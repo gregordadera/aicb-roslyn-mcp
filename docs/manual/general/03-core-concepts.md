@@ -184,6 +184,22 @@ A second example, in colon syntax, with one axis deliberately switched off:
 
 The result for such a type: `role` and `stability` appear as `ai` in the provenance, `sideEffects` is reported as `verified-absent` and is not inferred.
 
+Values that contain XML entities (`&amp;`, `&lt;`) are decoded in every answer that shows them.
+
+### Code notes: `keep` and `caution`
+
+Two further keys mark code that looks unused on purpose. They are written on a line of their own right above the declaration - a type or any of its members - above or between its XML documentation and its attributes:
+
+```csharp
+/// <ai keep="Loaded by name from plugins.json (PluginHost.Load)." />
+public sealed class ExcelExportPlugin : IExportPlugin
+```
+
+- `keep="reason"` says that the code is kept on purpose and why. The reason should name who or what uses the code.
+- `caution="..."` warns before a change. It is read and reported, and it changes no verdict.
+
+The dead-code tools and the unused-code insights still decide without the note and then list the noted code separately as kept, with its reason (see "Dead-code detection"). A `keep` on code that has users again is reported as no longer needed, a `keep` without a reason as incomplete. Notes on indexers, positional record parameters and C# 14 extension members are read as well.
+
 ## 3.10 Edges
 
 The analysis records the relationships between symbols as **edges**. These are the kinds you will meet:
@@ -205,7 +221,7 @@ The analysis records the relationships between symbols as **edges**. These are t
 | top-level statements create | `Program.cs` -> the type a `new X(...)` there creates | `instantiation_sites`, `lifecycle_of`, the constructor form of `find_usages` (`Type.Type`) |
 | assembly attribute | the file that applies `[assembly: ...]` or `[module: ...]` -> attribute type, labeled with the file path and `(assembly)` or `(module)`, for example `src/App/Properties/AssemblyInfo.cs (assembly)` | `find_usages`, `impact_of_change`, `find_dead_code` (`kinds: type`) |
 
-"Markup" covers WPF `.xaml`, Avalonia `.axaml` and Blazor `.razor` files. In a `.razor` file this includes the C# in `@code` blocks and code-block statements, component-parameter values whose parameter is typed and not a `string`, and calls through an injected member (`@inject`, `[Inject]`) or through a field or property of the component itself, which count for the member on that member's type.
+"Markup" covers WPF `.xaml`, Avalonia `.axaml` and Blazor `.razor` files. In a `.razor` file this includes the C# in `@code` blocks and code-block statements, component-parameter values whose parameter is typed and not a `string`, and calls through an injected member (`@inject`, `[Inject]`) or through a field or property of the component itself, which count for the member on that member's type. A type named in an `@code` method signature is a reference; comments and plain text are not.
 
 An MVC or Razor Pages view (`.cshtml`) counts where the Razor source generator compiled it in the analysis: what the view calls, reads or names - an `@attribute [X]` included - is a use, credited to the view file. A type injected with `@inject` in a `_ViewImports.cshtml` is credited to that file once, not to every view below it. A view the generator did not compile - a view compiled only at run time, or one the generator did not run for - is not read; a zero fan-in answer and a dead-code candidate list then name those views (`VIEWS NOT READ: ...`), so a missing user there is not read as "unused".
 
@@ -213,7 +229,7 @@ In a WinUI view, each member an `{x:Bind}` path names - looked up on the page's 
 
 Code that source generators write is read for the symbols it uses, so a type or member used only from generated code has a user, labeled with the generated document's path inside the project, ending in ` (generated)`. Generated documents compiled from XAML are left to the markup readers, so a binding is not counted twice, and an element with `x:Name` counts as one user: its view.
 
-An attribute is a type reference wherever it is applied: on a type, a member, a return value, a parameter, a type parameter, or a local function or lambda. A method named by `nameof(...)` in an attribute, or fetched by reflection with `nameof` (for example `GetMethod(nameof(M))`), counts as used; a method that fetches it this way shows up as its user.
+An attribute is a type reference wherever it is applied: on a type, a member, a return value, a parameter, a type parameter, or a local function or lambda. A method named by `nameof(...)` in an attribute, or fetched by reflection with `nameof` (for example `GetMethod(nameof(M))`), counts as used; a method that fetches it this way shows up as its user. So does a method looked up by reflection through a local that holds `typeof(T)` or through `MakeGenericType`. A static member named without a qualifier in an attribute argument (through `using static`, or an enclosing or inherited constant) counts its type as used, and objects created inside method bodies and methods passed as delegates count as uses of their types.
 
 The type dependency list is the union of the injection dependencies and the usage dependencies of a type, deduplicated, sorted and with self-references removed. Which member types it names is described under `DEPENDENCIES` in the chapter on the context document.
 
@@ -229,9 +245,11 @@ Note: the type dependency list is built from short type names, so two types with
 
 Users that share a name - two types called `Startup` in different projects, for example - are listed by `find_usages` as separate items, one per declaration, and the items that would otherwise read alike add `fullName` (for a type) and `project`. A type of the same simple name but another arity or namespace that derives from, holds or creates the queried type is one of its users (a generic `Identity<T1, T2> : Identity`, for example); a reference that names only the type itself is not. `impact_of_change` walks its closure over declarations in the same way, so `transitiveCount` counts one entry per declaration.
 
+A question can name exactly what it means. A parameter list (`Order.Save(int, string)`) selects one overload in `find_usages`, `impact_of_change`, `find_tests_for` and `review_context`; parameter names, `ref`/`out`/`in`/`params` and tuple element names are ignored. A bare member name that several types declare is answered with those types (`namesakes`) and a qualified form to ask instead, and a qualified type name whose simple name another type shares is answered for the named type alone, with a note. Names that differ only in letter case (`Make` and `make`) keep their own users, callers, dependencies and coupling. `find_usages` says for each property and field user whether it reads, writes or both (`access`), and marks a user whose build could not bind the name (`unresolvedReference`) instead of presenting it as certain; an outside type that merely shares a name with yours does not credit your type. `impact_of_change` counts the types whose documentation comments name a method as its direct users, because removing the method breaks those references.
+
 User-defined operators and conversions have a fan-in of their own: `a == b`, a cast and an implicit conversion are uses of the declared operator. The fan-in tools take an operator by its metadata name, such as `op_Equality` or the qualified `Money.op_Implicit`.
 
-Indexers and extension members are uses too. Reading or writing an indexer of your own type counts as calling its getter or setter, and `find_usages` on a `Count` or `Length` property lists code that reads it implicitly through `x[^1]`, a range or a list pattern. `find_usages` on a static class that declares C# 14 `extension` blocks lists the types that call those extension members, and files the callers that reach them through a receiver under `viaExtensionMember` in `textualBindingKinds`.
+Indexers and extension members are uses too. Reading or writing an indexer of your own type counts as calling its getter or setter, and `find_usages` on a `Count` or `Length` property lists code that reads it implicitly through `x[^1]`, a range or a list pattern. `find_usages` on a static class that declares C# 14 `extension` blocks lists the types that call those extension members, and files the callers that reach them through a receiver under `viaExtensionMember` in `textualBindingKinds`. Properties and indexers declared in an extension block are found too, with their receiver and readers, and a call through the method the compiler emits for an extension member counts as a use of it (`implementationMethodOnly`).
 
 Note: the `risk` level measures the fan-in, not the semantics of your concrete change. A `high` on a purely additive change is expected and is not a stop signal.
 

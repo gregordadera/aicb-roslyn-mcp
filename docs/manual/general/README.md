@@ -1,6 +1,6 @@
 # AICB - General Documentation
 
-The complete reference, one file per chapter. Describes AICB V0.5.530.1.
+The complete reference, one file per chapter. Describes AICB V0.5.600.1.
 
 The same text as one printable document: [AICB-General.pdf](AICB-General.pdf).
 
@@ -113,9 +113,10 @@ The same text as one printable document: [AICB-General.pdf](AICB-General.pdf).
     - [9.7 `aicb import`](09-command-line-reference.md#97-aicb-import)
     - [9.8 `aicb list`](09-command-line-reference.md#98-aicb-list)
     - [9.9 `aicb mcp`](09-command-line-reference.md#99-aicb-mcp)
-    - [9.10 `aicb call`](09-command-line-reference.md#910-aicb-call)
-    - [9.11 Environment variables](09-command-line-reference.md#911-environment-variables)
-    - [9.12 Typical headless workflows](09-command-line-reference.md#912-typical-headless-workflows)
+    - [9.10 `aicb serve`](09-command-line-reference.md#910-aicb-serve)
+    - [9.11 `aicb call`](09-command-line-reference.md#911-aicb-call)
+    - [9.12 Environment variables](09-command-line-reference.md#912-environment-variables)
+    - [9.13 Typical headless workflows](09-command-line-reference.md#913-typical-headless-workflows)
 10. [Data, storage and privacy](10-data-storage-and-privacy.md)
     - [10.1 Sessions and snapshots](10-data-storage-and-privacy.md#101-sessions-and-snapshots)
     - [10.2 The database file](10-data-storage-and-privacy.md#102-the-database-file)

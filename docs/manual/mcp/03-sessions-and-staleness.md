@@ -17,7 +17,7 @@ Most tools that need a session declare a `sessionId` parameter, and that paramet
 
 Self-init means `analyze_solution` is **optional**: you can pass the solution path to any session-bound tool directly, and the first call performs the analysis. The recognized extensions are `.sln`, `.slnx` and `.slnf` (a solution filter is opened like a solution; one stored in another folder than its solution behaves like the solution it names - it refreshes itself after edits, and its markup is scanned). A session ID has no such extension, so the two forms can never be confused.
 
-Concurrent tool calls that pass the **same** solution path are serialized: the solution is analyzed once, and the other callers wait for that one analysis instead of starting their own. A waiter is not left hanging indefinitely. If the wait exceeds the load-gate limit (default 45 seconds, see "Timing constants via environment variables"), the call is refused with an error that names which analysis is running and how long it has been running, states that the call never started because it was queued, and suggests waiting for the running analysis or using a smaller solution or a `.slnf` filter.
+Concurrent tool calls that pass the **same** solution path are serialized: the solution is analyzed once, and the other callers wait for that one analysis instead of starting their own. A call that joins an analysis another call already started waits for it as the starter does. The load-gate limit (default 45 seconds, see "Timing constants via environment variables") still bounds `analyze_solution` and a wait while no analysis is running: if such a wait exceeds it, the call is refused with an error that names which analysis is running and how long it has been running, states that the call never started because it was queued, and suggests waiting for the running analysis or using a smaller solution or a `.slnf` filter.
 
 If a session reference does not resolve, the error names the cause it actually has. The three cases are distinguished:
 
@@ -46,6 +46,8 @@ Two tools let you inspect the cache:
 
 - `list_sessions` - all currently cached sessions that have not expired, each with its ID, solution path, project count and last access. It takes no arguments.
 - `inspect_session` - the metadata of one session, addressed by its `sessionId` (solution path, project count, file-set hash, last access).
+
+`server_info` lists every held session in its `SESSIONS` block - live or recalled, whether its loaded Roslyn solution is still held, projects, documents and last use - together with the session limits and the memory of the whole process. To free a solution's analysis before the time to live ends, call `close_session` (opt-in, in the `model-export` bundle; see its tool reference entry): it drops every cached session of that solution, and the next call that names the solution analyzes it again.
 
 ### Configuring the session cache
 
@@ -188,6 +190,9 @@ Notes:
 - A restore that rewrote a project's `project.assets.json` after the solution was loaded is reported as `restoredProject` with `stale: true`, and the hint names `refresh_session`. The report survives an idle release of the session.
 - Adding a project to or removing one from the `.sln`, `.slnx` or `.slnf` counts as a change too, without a forced refresh: under `reactive` the next answer reloads automatically (`autoRefreshed: true`, `mode: "full-reload"`), and an unforced `refresh_session` re-analyzes with the reason that the project list changed. Saving the solution file without changing its project list reloads nothing. Every hint names what moved: `Source files`, `The project list of the solution file`, or `Source files and the project list of the solution file`, so a plain source edit reads as before. A recalled session compares the project list its snapshot stored, so it reads stale after a project was added or removed.
 - A first load does not report itself as stale because its own design-time build wrote generated C# files.
+- Editing the solution's `.aicb.json` sidecar makes the session stale as well, and the next refresh reads the configuration again.
+- A project that the solution lists outside the solution folder is part of the check, and the change watcher notices edits in it too.
+- When an analysis that was incomplete is retried with nothing changed on disk, the note says that the previous analysis was incomplete instead of claiming that source files changed.
 - `get_diagnostics` additionally leads its answer with `verdict: "stale"` and a `verdictReason` when it computed from a graph known to be behind the disk - including a project whose restore rewrote its `project.assets.json` after the session was loaded - placed before the counts so that `errorCount: 0` is not read as a clean bill.
 
 **Never infer freshness from which tool you called.** Read the disclosure that the response carries.
@@ -254,9 +259,10 @@ A session has at most **one** refresh in flight. `refresh_session` and the autom
 | `sessionId` | required | the session ID (or a solution path, via self-init) |
 | `force` | `false` | Re-analyze even when no source file has changed. |
 
-It returns `{ changed, reason, session, mode }`:
+It returns `{ changed, reason, session, mode, revision }`:
 
-- `changed` - `false` when nothing was re-analyzed; the `reason` then says why (the file-set hash was unchanged, or every file that moved was touched without a content change).
+- `changed` - whether **this** call re-analyzed; `false` when nothing was re-analyzed, and the `reason` then says why (the file-set hash was unchanged, or every file that moved was touched without a content change). The file counts in `reason` are against the snapshot the session last analyzed, so an edit an earlier refresh (an automatic one included) already read is not counted again.
+- `revision` - the analyzed state after the call, the same value `export_model` returns. Compare it with your last export's to know whether the code moved since.
 - `mode` - `incremental` when document texts were replayed, or C# files added or removed in place, without a workspace reload, otherwise `full-reload`. It is **absent** when nothing was re-analyzed.
 - `session` - the session metadata after the refresh.
 
@@ -274,7 +280,7 @@ Two failure pictures look similar but need different reactions. The staleness ch
 | Picture | What is out of date | How it looks | What to do |
 |---|---|---|---|
 | **Source staleness** | the source files on disk differ from the files of the analysis | `not_found` on a type you just wrote (the file was never in the model); fan-in answers from a pre-edit graph | `refresh_session` - under `Reactive`/`Proactive` usually nothing, because the server repairs it first |
-| **Reference incompleteness** | the model exists, but not all project references could be resolved | plausible-looking but **too short** fan-in answers; a leading incompleteness note on the affected tools; `incompleteProjects` in `get_diagnostics`; `verdict: "inconclusive"` when a strict majority of projects is incomplete | restore/build the solution, then `refresh_session(force: true)` |
+| **Reference incompleteness** | the model exists, but not all project references could be resolved | plausible-looking but **too short** fan-in answers; a leading incompleteness note on the affected tools; `unrestoredRun` on the session object (projects without restore output, what that costs the answers and the repair); `incompleteProjects` in `get_diagnostics`; `verdict: "inconclusive"` when a strict majority of projects is incomplete | restore/build the solution, then `refresh_session(force: true)` |
 | **Analyzer drift** | the server binary is old; the sources are untouched | nothing - the staleness check is correctly silent here | rebuild or reinstall the server; `server_info` reports the ANALYZER DRIFT line |
 
 Because the staleness check compares source files, it is silent by design when the binary is the stale part: an older analyzer keeps answering with its old facts and trips no source check. That is why `server_info` exists alongside it - the two signals see disjoint things.
@@ -302,7 +308,7 @@ Three wall-clock constants of the session machinery can be set per server proces
 |---|---|---|
 | `AICB_MCP_DEBOUNCE_MS` | quiet period of the change watcher before it triggers a background re-analysis | `15000` (15 s) |
 | `AICB_MCP_STALENESS_WINDOW_MS` | throttle window of the staleness check: how long a "current" answer is re-served before the disk is read again | `5000` (5 s) |
-| `AICB_MCP_LOAD_WAIT_MS` | how long a caller waits behind a first-touch analysis of the same solution before it is told what is loading | `45000` (45 s) |
+| `AICB_MCP_LOAD_WAIT_MS` | how long `analyze_solution`, or a call while no analysis is running, waits at the load gate of a solution before it is told what is loading; a call that joins an analysis already running waits for it instead | `45000` (45 s) |
 
 Notes:
 

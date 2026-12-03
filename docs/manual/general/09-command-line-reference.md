@@ -21,6 +21,7 @@ aicb <verb> [options]
 | `import` | Import a constellation JSON (templates, presets, profiles, app settings) into a database. |
 | `list` | List built-in and custom master data. |
 | `mcp` | Start the MCP server over stdio. |
+| `serve` | Run the shared MCP server that `aicb mcp --shared` connects to. |
 | `call` | Invoke exactly one MCP tool once and print its result. |
 
 Every verb accepts `--help` (also `-h` and `-?`), which prints its options and their descriptions. `--version` prints the product version. A mistyped option name produces a suggestion, and arguments can be read from a response file (`@file`) when a command line becomes too long.
@@ -52,6 +53,7 @@ The same convention applies to every verb, and it is the interface a script shou
 | `import` | `0`, `1`, `2`, `3`, `4` |
 | `list` | `0`, `1`, `2`, `4` |
 | `mcp` | `0`, `1`, `2` |
+| `serve` | `0`, `1`, `2` |
 | `call` | `0`, `1`, `2`, `3` |
 
 `export`, `import` and `list` never return `5`, because they need no MSBuild. Only `analyze --fail-on` returns `6`, and `init` returns only `0` or `1`.
@@ -121,7 +123,7 @@ Behavior:
 - Each file is reported as one line: `in sync`, `created`, `rewritten`, `adopted`, `removed`, `outdated` (a change a sync would make but this one did not), `kept`, `skipped` or `failed`, followed by its path and a short detail. When something changed, the last line says that the change takes effect at the next agent start.
 - It writes even when automatic skill sync is switched off in the desktop app's settings (`Keep agent skill files in sync`); that switch governs only the automatic callers.
 - With `--auto`, only files aicb wrote under `.claude/skills/` are rewritten; nothing is created or removed, and a skill file that git tracks is left alone (`skipped`) - the explicit `aicb skills sync` still updates it. It writes nothing, and exits `0`, when automatic skill sync is off, Claude Code's server lists (the project's `.mcp.json`, and the local and user scope of `~/.claude.json`) hold no aicb entry for the project, or that entry starts another command than this `aicb`.
-- A skill folder that cannot be listed, or a skill file that a link places outside the project, is not written and is reported as `skipped`; it does not make the command fail. The same holds for `aicb init`.
+- A skill folder that cannot be listed, or a skill file that a link places outside the project, is not written and is reported as `skipped`; it does not make the command fail. The same holds for `aicb init`. Neither command writes into your home `.claude` folder when a project reaches it through a link, and a home folder reached through a link counts as your home folder; the same holds for `install_agent_hooks`.
 - Without a project root (no `.git` or `.claude` above the current directory), or in your home directory or a drive root without `.git`, nothing is written; name the project with `--project`.
 - When the configuration database cannot be read, nothing is written: the lines say what a sync against the default profile would do, and the command returns `1`. It also returns `1` when a pin names a profile the server would refuse, or when a file could not be written.
 
@@ -183,7 +185,7 @@ Path, format and other inputs listed below are checked before the expensive work
 ### The run itself
 
 1. **MSBuild bootstrap.** If MSBuild cannot be registered, the run ends with exit `5`.
-2. **Snapshot decision**, only when `--session-db` points to an existing file. The file-set fingerprint of the solution is compared against the fingerprint stored with the latest snapshot. The fingerprint covers the solution's `.cs`, `.csproj`, `.xaml`, `.cshtml` and `.razor` files, ignoring `bin`, `obj`, `.vs`, `node_modules`, `packages`, `TestResults` and every folder whose name starts with a dot. A snapshot is reused only when it carries an analysis, was produced by a compatible version of the analysis engine (payload schema and analyzer identity), the source files have not changed, and the project list of the solution file is the one the snapshot stored. A snapshot taken by hand in the desktop application is reused like the automatic one. Because the fingerprint uses file timestamps, a difference is first checked against a content fingerprint - so a branch switch or a save without a content change does not force a re-analysis. On a hit the run prints `Snapshot hit (file-set hash <hash>); skipping Roslyn analysis.` and skips Roslyn. On a miss it says why, for example:
+2. **Snapshot decision**, only when `--session-db` points to an existing file. The file-set fingerprint of the solution is compared against the fingerprint stored with the latest snapshot. The fingerprint covers the solution's `.cs`, `.csproj`, `.xaml`, `.cshtml`, `.razor` and Web Forms files, also in the folder of a listed project outside the solution folder, and the solution's own `.aicb.json`, ignoring `bin`, `obj`, `.vs`, `node_modules`, `packages`, `TestResults` and every folder whose name starts with a dot. A snapshot is reused only when it carries an analysis, was produced by a compatible version of the analysis engine (payload schema and analyzer identity), the source files have not changed, and the project list of the solution file is the one the snapshot stored. A snapshot taken by hand in the desktop application is reused like the automatic one. Because the fingerprint uses file timestamps, a difference is first checked against a content fingerprint - so a branch switch or a save without a content change does not force a re-analysis. On a hit the run prints `Snapshot hit (file-set hash <hash>); skipping Roslyn analysis.` and skips Roslyn. On a miss it says why, for example:
    - `Force flag set; running full Roslyn analysis.`
    - `No usable snapshot in session DB; running full Roslyn analysis.`
    - `Snapshot payload-schema mismatch; running full Roslyn analysis.`
@@ -202,8 +204,8 @@ The verb reports on standard error every case in which a flag has no effect or i
 - `--force` without `--session-db` → `note: --force has no effect without --session-db (there is no snapshot to bypass).`
 - A snapshot hit on a snapshot that holds no project list, or whose project list could not be compared → a `note:` that a project added to or removed from the solution file since the snapshot is not seen by this hit, ending in `pass --force after such an edit.`
 - `--layer-profile` on a snapshot hit → `note: --layer-profile is ignored on a snapshot hit; pass --force to re-analyze with it.`
-- The analysis scope from the `.aicb.json` file (`analyzePreferredTfmOnly`) on a snapshot hit: the scope is not part of the file-set fingerprint, so the snapshot may have been analyzed under a different scope. Pass `--force` to re-analyze with the current one.
-- When the `.aicb.json` names `designTimeBuildPlatform`: before the analysis, the platform it sets (a refused value as a warning, one not checked against an unreadable solution file as such); on a snapshot hit, that the key is not part of the file-set fingerprint.
+- A snapshot hit while the `.aicb.json` lies outside the folder the file-set fingerprint covers (a `.slnf` beside a folder it does not walk) and sets `analyzePreferredTfmOnly` or `designTimeBuildPlatform`: `note: the .aicb.json lies outside the folder the file-set hash covers, so this snapshot may have been analyzed under another analysis scope or platform; pass --force to re-analyze with the current one.` Elsewhere an edit of that file misses the snapshot.
+- When the `.aicb.json` names `designTimeBuildPlatform`: before the analysis, the platform it sets (a refused value as a warning, one not checked against an unreadable solution file as such).
 - Namespace exclusion patterns applied from the session database, or from the `.aicb.json` file next to the solution.
 - Analysis limited to the preferred target framework per project.
 - A default layer profile configured in the database drives the rendered document and the gate.
@@ -356,6 +358,7 @@ Starts the MCP server: Model Context Protocol over stdio JSON-RPC, for Claude Co
 |---|---|---|---|
 | `--db-path <path>` | no | the standard configuration database is resolved automatically | The master/configuration database. With it the server is profile-aware: rendering follows the active MCP profile, the exposed tool set follows its selection, and its skill shapes the server instructions. |
 | `--mcp-profile <id>` | no | the profile stored as active in the configuration database | Pins the active MCP profile for this server process only. |
+| `--shared` | no | off | Use the shared server: this process only passes its client's messages to the one `aicb serve` process of this user and version, and starts it when none runs. The same as setting `AICB_SHARED=1`. If no shared server can be reached, this process serves alone, as without the switch. |
 
 Example:
 
@@ -371,14 +374,54 @@ Behavior:
 - A failed schema migration is a warning, and the server starts without a profile.
 - `--mcp-profile` is the one rule of this verb that does not fail open. An unknown id, a hidden custom profile, a missing configuration database or file, or a failed migration makes the server **refuse to start** with exit `1`, listing the valid ids on standard error. Serving a different profile than the operator asked for - silently, over stdio, where nobody reads a warning - is the failure this prevents. A built-in profile that was deleted (hidden) in the desktop app is the exception: the server starts on it and prints how to restore it (`Show hidden`, then `Restore Built-In` on the `MCP Profiles` page). The pin is process-local and writes nothing back: a second server or the desktop application keeps its own active profile.
 - On a successful profile resolution, the server reports on standard error which profile it serves, whether it was pinned, the effective tool set and whether a skill is attached.
-- A failure to register MSBuild is not fatal: a warning is printed, `analyze_solution` and `refresh_session` will fail, and the remaining tools stay usable.
+- A failure to register MSBuild is not fatal: a warning is printed, `analyze_solution` and `refresh_session` will fail, and the remaining tools stay usable. When MSBuild had to be taken from a .NET installation outside the default discovery, one `info:` line names it (see "MSBuild registration").
+- With `--shared` (or `AICB_SHARED=1`) the process hands its client's messages to the shared server. Its own tool set (`AICB_MCP_TOOLS`), `--mcp-profile`, `--db-path` and footprint folder (`AICB_FOOTPRINT_DIR`) go along and apply to this connection alone, so each connection keeps its own tool set, MCP profile, configuration database and footprint file. When the shared server cannot be used, one `note:` line on standard error says why, and the process continues as a server of its own.
 - The server watches two kinds of drift: a configuration drift (a profile edited in the desktop application while this server runs is detected and reported on `server_info`; restart or reconnect the server to load it) and a version drift (this binary compared against the database it read, reported on `server_info`).
 - Every MCP tool call is recorded in the `tool_calls` table of the configuration database, fail-open. A server started without a database records nothing, and neither does a server started while `Record MCP tool usage` is switched off in the desktop app's settings.
 - After the first session of the project the server was started in, it rewrites the aicb-marked skill files of that project for the tools it serves, once per process: only in the skill folder of the calling client's harness (`.claude/skills/` for Claude Code, `.agents/skills/` for Codex and OpenCode), only files aicb wrote, and it creates and removes none. A solution opened by path from another project is left alone, and with `Keep agent skill files in sync` switched off nothing is written.
 - The server has **no** `--solution` option: the solution comes with each tool call, and a `.sln` path passed to a session-taking tool initializes the session on first use.
 - One binary serves both current MCP protocol revisions over stdio: `2026-07-28` via `server/discover` (stateless) and `2025-11-25` via the `initialize` handshake. Only stdio is supported - there is no HTTP or SSE transport, so session headers, resumability and OAuth of the newer revision do not apply here.
 
-## 9.10 `aicb call`
+## 9.10 `aicb serve`
+
+Runs the shared MCP server: one aicb process per user and per aicb version that answers several MCP clients at once and loads each solution once for all of them. Without it, every agent session starts its own `aicb mcp` and analyzes the same solution again; with it, those sessions share one analysis. You normally do not start it yourself: a client's `aicb mcp --shared` reaches it and starts it when none runs.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--idle-exit-minutes <n>` | 10 (environment: `AICB_SHARED_IDLE_EXIT_MINUTES`) | Minutes the shared server stays after its last connection ended. |
+| `--unclaimed-minutes <n>` | 15 (environment: `AICB_SHARED_UNCLAIMED_MINUTES`) | Minutes a loaded solution is kept once no connection uses it any more. |
+| `--background` | off | Start the shared server as a process of its own, print `started <process id>` and return at once. This is what `aicb mcp --shared` does when no server runs. |
+| `--status` | off | Say whether a shared server of this version runs, with its process id, address and connections. |
+| `--stop` | off | Stop the running shared server of this version instead of starting one. Its clients lose their connection and start a new server on their next start. |
+
+To use it, start the server of each MCP client with `--shared`, for example in `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "aicb": { "command": "aicb", "args": ["mcp", "--shared"] }
+  }
+}
+```
+
+and check it from a console:
+
+```sh
+aicb serve --status
+```
+
+Behavior:
+
+- **Local only.** The server listens on a local channel of the current user - a named pipe on Windows, a Unix socket elsewhere - and never on the network. Another user, and another aicb version, gets a server of its own.
+- **It ends by itself** after its last connection has ended and the idle time has passed. A solution that no connection uses any more is unloaded after the unclaimed time. A client whose process is ended does not take the server from the other clients.
+- **Each connection keeps its own setup:** the tool set, the MCP profile, the configuration database and the footprint file come from that client's `aicb mcp --shared` start. Relative paths in tool arguments are read against that client's folder.
+- **Everything else belongs to the server:** the automatic-refresh mode (`AICB_MCP_AUTO_REFRESH`), the load wait (`AICB_MCP_LOAD_WAIT_MS`), the .NET installation it uses (`DOTNET_ROOT`) and `aicb.mcp.json` are read once by the shared server, from the environment of the client that started it, and apply to every connection. To change them, stop the server (`aicb serve --stop`) and start a client with the new values.
+- **`close_session` ends only the caller's use** of a solution. While other connections still use it, the answer names them (`otherConnections`) and the solution stays loaded.
+- **Its output goes to a log file**, because nobody reads the error output of a background process. `--status` prints the path while a server runs; the files of the shared server sit under `AIContextBuilder\shared` in the user's local application data (on Windows `%LOCALAPPDATA%\AIContextBuilder\shared`). `server_info` names the shared server on a shared connection.
+- `--status` returns `0` when no server runs, too; it says so in one line.
+- The shared server is tested on Windows.
+
+## 9.11 `aicb call`
 
 Invokes **one** MCP tool exactly once and prints its result. No server, no client, no JSON-RPC handshake. This is useful for validating a tool live after an update, and as a plain shell one-liner.
 
@@ -388,7 +431,7 @@ Invokes **one** MCP tool exactly once and prints its result. No server, no clien
 | `--sln <path>` | no | An absolute `.sln` path. It is bound to the tool's `sessionId`/`solutionPath` argument and analyzes the solution once (self-init). Omit it for a tool that needs no session, such as `server_info`. |
 | `--arg <name=value>` | no, repeatable | One tool argument per occurrence. |
 | `--db-path <path>` | no | An optional configuration database. Without it the tool runs database-free. |
-| `--batch-budget <tokens>` | no | Only for `batch`: the total token budget its answers share. Default 9000, the MCP default that keeps a batch inside a client's inline result limit. stdout has no such limit, so a script may raise it to receive large answers whole. |
+| `--batch-budget <tokens>` | no | Only for `batch`: the total token budget its answers share. Default 9000, the MCP default that keeps a batch inside a client's inline result limit. stdout has no such limit, so a script may raise it to receive large answers whole. A batch takes at most 16 queries; more queries need more calls, and each call analyzes the solution again. |
 
 Examples:
 
@@ -397,14 +440,19 @@ aicb call server_info
 aicb call find_usages --sln C:/repo/App.sln --arg symbol=OrderService
 aicb call find_by_side_effects --sln C:/repo/App.sln --arg effect=io --arg includeTests=true
 aicb call batch --sln C:/repo/App.sln --arg queries='[{"tool":"find_usages","args":{"symbol":"Foo"}}]'
+aicb call export_model --sln C:/repo/App.sln --arg outputPath=C:/out/app.model.json
 ```
+
+The last example writes the structure model of the solution, the same file the opt-in tool `export_model` writes from a running server.
 
 Behavior:
 
 - Each value needs its own `--arg`; a single `--arg` token carries exactly one `name=value` pair. A token without `=`, or with an empty name, is a user error (exit `1`). Repeated names: the last one wins.
 - Values are converted to the parameter type: `bool`, `int`, `long`, `double`, enums (case-insensitive) and string arrays. A string array is written as a JSON array or as a comma-separated list. Any other, complex argument is passed as JSON.
 - Numbers are read with the invariant culture: `.` is the decimal separator, not `,`. A value such as `0,6` is rejected with a message that names the cause and the fix.
-- Windows PowerShell 5.1 strips the double quotes from a native program's arguments, so a JSON value such as the `batch` example above arrives without them. There, write each double quote as `\"` (`--arg 'queries=[{\"tool\":\"find_usages\"}]'`), or run the command from PowerShell 7.3 or later, cmd or bash. When a rejected value looks like JSON with every double quote removed, `aicb call` prints a `hint:` line that says so; the help of `--arg` names the same rule.
+- Windows PowerShell 5.1 strips the double quotes from a native program's arguments, so a JSON value such as the `batch` example above arrives without them. There, write each double quote as `\"` (`--arg 'queries=[{\"tool\":\"find_usages\"}]'`), or run the command from PowerShell 7.3 or later, cmd or bash. When a rejected value looks like JSON with every double quote removed, `aicb call` prints a `hint:` line that says so; the help of `--arg` names the same rule. For a value that holds a space, put `--%` before the first `--arg` there and double-quote the whole argument (PowerShell reads nothing after `--%`).
+- Under Windows PowerShell 5.1, redirecting the output with `1> file` writes UTF-16 with a byte order mark, and `Out-File -Encoding utf8` writes a byte order mark too. When a UTF-8 JSON reader follows, redirect under PowerShell 7 or `cmd /c`.
+- When the call analyzes a solution first, the load progress is shown on standard error, and Ctrl+C cancels the call while it loads (exit `3`).
 - Dispatch is generic over the registered MCP tools, so a tool that was just added is callable as soon as it ships, and **every** tool is reachable - including tools outside the default profile's pool and tools that write, such as `install_agent_hooks`. This is the one place where the profile's tool selection does not restrict you; use it deliberately.
 - `--db-path` applies the same configuration as `aicb mcp --db-path`, so database-defaulting tools and the self-init pick up the per-solution configuration of the desktop application.
 - The result carries the same session-wide notes as an MCP server answer: the staleness trailer, `NOTHING TO ANALYSE` (`nothingToAnalyse`) and the configuration-database note. A note that an answer cannot take goes to standard error.
@@ -412,7 +460,7 @@ Behavior:
 - An unknown tool or a missing or invalid argument is reported as the tool's own message, exit `1`. Any other unexpected failure is exit `2`.
 - A failure to register MSBuild is only a warning; tools that need no solution still run.
 
-## 9.11 Environment variables
+## 9.12 Environment variables
 
 The following variables are read by the shipped product. Set them for the process that starts the server; they do not persist anywhere.
 
@@ -426,12 +474,16 @@ export AICB_MCP_TOOLS=all
 
 | Variable | Values | Default | Effect |
 |---|---|---|---|
-| `AICB_MCP_TOOLS` | `all`, `lean`, empty, or a selection list | the active MCP profile's tool pool | Assembly-wide tool curation: which tool groups the server exposes. `all` also exposes the opt-in infrastructure tools (session, memory, DB-entity and API-compatibility tools) that no profile menu lists. Literal `lean` selects the complete 72-tool lean core. Empty or unset means no override, so the active profile decides (54 tools in the default profile). A selection list is either a comma-separated list of tool-group names or the `methods:<tool>,<tool>` form naming individual tools. Unknown group names are ignored and a group list with no matches falls back to the lean core; a `methods:` list is used literally, so unknown names can produce an empty tool set and do not trigger that fallback. An explicit spec is static: it does not change when a profile is switched. |
+| `AICB_MCP_TOOLS` | `all`, `lean`, `model-export-only`, `model-export-live`, empty, or a selection list | the active MCP profile's tool pool | Assembly-wide tool curation: which tool groups the server exposes. `all` also exposes the opt-in tools (session, memory, DB-entity, API-compatibility and model-export tools) that no profile menu lists: 84 tools. Literal `lean` selects the complete 72-tool lean core. Empty or unset means no override, so the active profile decides (54 tools in the default profile). A selection list is either a comma-separated list of bundle names (as `list_skills` names them) and tool-group names, in which `lean` stands for the lean core - `lean,model-export` adds `export_model` and `close_session` to it, `lean,api-surface` the API-compatibility tools - or the `methods:<tool>,<tool>` form naming individual tools. Bundle names are the stable spelling for scripts. Unknown group names are ignored and a group list with no matches falls back to the lean core; a `methods:` list is used literally, so unknown names can produce an empty tool set and do not trigger that fallback. An explicit spec is static: it does not change when a profile is switched. A call to a tool of a bundle that is not switched on is refused with the exact way to switch it on. `model-export-only` starts a server for a model viewer with only `export_model`, `refresh_session`, `close_session`, `server_info` and `apply_solution_config`, and without a configuration database: it records no usage, applies no stored profile and rewrites no skill file. `model-export-live` adds `get_diagnostics`, `review_context`, `evaluate_change_set`, `explain_symbol` and `find_usages`. |
 | `AICB_MCP_SESSION` | comma-separated `key=value`, keys `ttlMinutes`, `maxSessions`, `sweepMinutes`, `idleReleaseMinutes` | TTL 90 minutes, at most 8 sessions, sweep every 5 minutes, idle release after 30 minutes (5 to 600) | Fine-tuning of the in-memory session cache. The TTL is sliding: every tool access resets the clock. The session limit is the hard memory bound; on overflow the least recently used session is evicted. `idleReleaseMinutes` makes a session that nobody has used for that long release its loaded Roslyn solution and keep its analysis; the next call that needs Roslyn opens the solution again. Invalid or non-positive values are ignored per key, and unset keys keep their default. |
 | `AICB_MCP_AUTO_REFRESH` | `Off`/`0`/`false`/`no`, `Reactive`, `Proactive`/`1`/`on`/`true`/`yes` | the active profile's value; profiles the product creates use `Reactive` | Whether a stale MCP session is re-analyzed before a read tool answers, and whether file watchers are armed. `Reactive` repairs a drifted session when a question arrives; `Proactive` additionally watches the solution folder in the background. Missing, empty or unrecognized values mean no override. See "Sessions and staleness" in the MCP manual for the modes. |
 | `AICB_MCP_DEBOUNCE_MS` | positive integer (milliseconds) | 15000 (15 seconds) | Debounce of the file watcher in `Proactive` mode: how long the watcher waits for quiet before it refreshes. |
 | `AICB_MCP_STALENESS_WINDOW_MS` | positive integer (milliseconds) | 5000 (5 seconds) | Throttle window of the staleness check, so a burst of tool calls does not repeat the directory walk for each one. |
-| `AICB_MCP_LOAD_WAIT_MS` | positive integer (milliseconds) | 45000 (45 seconds) | How long a tool call waits at the solution registry's load gate before it is told what is holding it up, instead of blocking. Only the MCP server applies this bound; the desktop application and the other CLI verbs wait without one. |
+| `AICB_MCP_LOAD_WAIT_MS` | positive integer (milliseconds) | 45000 (45 seconds) | How long a tool call waits at the solution registry's load gate before it is told what is holding it up, instead of blocking. Only the MCP server applies this bound; the desktop application and the other CLI verbs wait without one. A call that initializes its session from a solution path and meets a load of that solution already running joins it and waits like the call that started it; the bound applies to `analyze_solution` and to a wait while no load runs. |
+| `AICB_SHARED` | `1`, `true`, `on` or `yes` | off | Makes `aicb mcp` use the shared server, as `aicb mcp --shared` does. |
+| `AICB_SHARED_IDLE_EXIT_MINUTES` | positive number (minutes) | 10 | How long the shared server stays after its last connection ended. `aicb serve --idle-exit-minutes` takes precedence. |
+| `AICB_SHARED_UNCLAIMED_MINUTES` | positive number (minutes) | 15 | How long the shared server keeps a solution that no connection uses any more. `aicb serve --unclaimed-minutes` takes precedence. |
+| `AICB_FOOTPRINT_DIR` | a directory path | unset: nothing is written | Footprints for a viewer that shows what an agent looked at: every aicb process appends one JSON line per tool call that names a symbol to its own file in that folder - the tool, the solution, the revision of the analyzed sources, the structure-model ids of the symbols the call named, and whether it succeeded. `server_info` names the file. |
 | `APPDATA` | a directory path | the platform's application-data folder | The root of `%APPDATA%\AIContextBuilder`, from which every settings and database path is derived. An explicitly set value wins on all platforms. On Linux and macOS the same expansion resolves `%VAR%` tokens and converts `\` to `/`. |
 | `DOTNET_gcServer` | `0` disables the server garbage collector | server GC is on | The product's builds enable the server garbage collector, and the packed tool carries that setting with it. Setting this variable to `0` turns it off for one process - the environment variable beats the build setting. Use it on a memory-constrained machine. |
 
@@ -455,7 +507,7 @@ All fields are optional; a field that is not set means "no override". Precedence
 - The file is read fail-open: if it is missing, unreadable or malformed, the server starts on the built-in defaults and logs a warning. That warning is the only thing that distinguishes a broken file from a missing one, so check the server's standard error if a setting appears to have no effect.
 - Parsing is case-insensitive and tolerates comments and trailing commas, because the file is written by hand.
 
-## 9.12 Typical headless workflows
+## 9.13 Typical headless workflows
 
 ### Analyze a solution
 

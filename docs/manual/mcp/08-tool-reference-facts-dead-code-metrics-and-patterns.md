@@ -13,7 +13,7 @@ All nineteen tools are read-only: none of them changes a file, a database or the
 **Shared conventions**
 
 - `sessionId` accepts either the session id returned by `analyze_solution` or the absolute path of a `.sln`, `.slnx` or `.slnf` file. With a path, the server analyzes the solution on first use.
-- `scope` is `"solution"` by default. Any other value is a namespace prefix, matched case-insensitively at a segment boundary: `MyApp.Core` matches `MyApp.Core` and `MyApp.Core.Services`, but not the sibling namespace `MyApp.CoreX`. A prefix that is too deep or misspelled simply matches nothing, and the answer then says so.
+- `scope` is `"solution"` by default. Any other value is a namespace prefix, matched case-insensitively at a segment boundary: `MyApp.Core` matches `MyApp.Core` and `MyApp.Core.Services`, but not the sibling namespace `MyApp.CoreX`. A type's full name works as well: `MyApp.Orders.Reader` selects that type and its nested types. A prefix that is too deep or misspelled simply matches nothing, and the answer then says so.
 - `includeTests` is `false` by default, so test-project units are excluded. Most responses report removals in their own field (`testMatchesFiltered`, `testMethodsFiltered` or `testTypesFiltered`). `detect_circular_dependencies` is the exception: it has no filtered-count field, so cycles that disappear with the test graph are not disclosed separately.
 - Capped lists come as an envelope `{ items, count, totalFound, truncated }`: `count` is the length of the delivered list, `totalFound` the true total.
 - A leading `note` qualifies an answer that would otherwise be misread - above all a zero. Read it before acting on the numbers.
@@ -44,7 +44,7 @@ Finds methods by their observable side-effect profile - what they touch in the o
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `effect` | string | no | - | Filter to exactly one effect token (case-insensitive). The vocabulary is closed: any other value is rejected with an error that names the token you sent and the eight valid ones. |
 | `purity` | string | no | `any` | `any`, `pure` (no detected side effect - a good refactoring and test-isolation signal) or `impure`. Any other value is rejected. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `includeTests` | boolean | no | `false` | Include test-project methods. |
 
 The eight effect tokens:
@@ -64,7 +64,7 @@ The eight effect tokens:
 
 **Notes.**
 
-- Effects are propagated transitively, along calls and creations: a method that calls a project method which hits the database counts as `database`, and so does a method that builds an object whose constructor hits the database. A constructor that chains to such a constructor with `: this(...)` or `: base(...)` carries the effect too. A hit does not say which of its effects are direct and which inherited.
+- Effects are propagated transitively, along calls and creations: a method that calls a project method which hits the database counts as `database`, and so does a method that builds an object whose constructor hits the database. A constructor that chains to such a constructor with `: this(...)` or `: base(...)` carries the effect too. Reading a property inherits its getter's effects and writing it its setter's, in every access form; a method inherits the effects of the solution's indexer accessors it runs; a property or method reached through a solution interface with one implementation inherits that implementation's effects, and a call through an interface member with several implementations inherits the effects all of them share. A production call does not lose its effects because a test fake implements the same interface. A static initializer's effects count for every method that may be the first to run it, while a static constructor that only stores or registers a callback is not charged with that callback's effects; a delegate invocation reads as `unknown`. A hit does not say which of its effects are direct and which inherited.
 - With neither `effect` nor `purity`, only impure methods are listed - a bare "all methods" dump has no value.
 - The scan set is every method plus every property, indexer and event accessor and every constructor with a body, each as a unit of its own under its metadata name (`get_X`, `set_X`, `.ctor`, `.cctor`). A field or property initializer counts toward the constructor the compiler runs it in. The `purity="pure"` list stays methods-only, because a bodied getter is pure by default and would drown it. A pure answer says so in `methodsScannedNote`: its `methodsScanned` is smaller than that of the impure and unfiltered listings by design, so compare listings by their hits, not by this count.
 - **Top-level statements.** On an unscoped query each file of top-level statements is one unit, listed as `<path>/Program.cs (top-level)` with no declaring type and no namespace, beside the methods; `methodsScanned` counts it once. Its effects include what the project methods and constructors it calls reach, and a local function among the statements is part of it. A namespace-scoped query and the `purity="pure"` list stay methods-only; a test project's file is filtered like a test method, and a multi-targeted project's file counts once. On a capped page the top-level rows sort first; `totalFound` and `truncated` say what was cut. On a session recalled from a snapshot stored before these units were recorded, the answer carries `TOP-LEVEL EFFECTS NOT KNOWN`.
@@ -83,7 +83,7 @@ Finds the production methods that call an external (non-solution: BCL or third-p
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `pattern` | string | yes | - | A case-insensitive substring of the external call key, for example `Process.Start`, `File.`, `Assembly.Load`, `System.Reflection` or `JsonSerializer`. `apiName` is accepted as an alias. A very broad pattern such as `System` is truncated at 200. It is the only search argument; there is no `symbol` parameter. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `includeTests` | boolean | no | `false` | Include test-project methods. |
 
 **Response.** `scope`, `note`, `pattern`, `methodsScanned`, `matches` and `testMatchesFiltered`. A hit carries `project` only where two projects compile the same type, so two such rows stay apart. Each hit reports the two kinds apart: `matchedCalls` for invocations and `matchedReads` for external property reads. An invocation executes, while a read only observes ambient state, and an AOT, testability or security verdict differs per kind.
@@ -108,7 +108,7 @@ Finds methods with a concurrency or async-safety smell - a deterministic Roslyn 
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `risk` | string | no | - | Filter to one token: `sync-over-async` (blocking on a task via `.Result`, `.Wait()` or `.GetAwaiter().GetResult()` - a deadlock risk), `async-void` (an `async void` method that is not an event handler - its exceptions cannot be caught and it cannot be awaited) or `fire-and-forget` (a task-returning call left as a bare statement, its result dropped - unobserved exceptions, lost work). Omit to list every method with any concurrency smell. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `includeTests` | boolean | no | `false` | Include test-project methods. |
 
 **Response.** `scope`, `note`, `risk`, `methodsScanned`, `matches`, `availableRisks` and `testMatchesFiltered`. Each hit carries the method's `name`, `declaringType`, `namespace` and its `risks` list.
@@ -116,6 +116,7 @@ Finds methods with a concurrency or async-safety smell - a deterministic Roslyn 
 **Notes.**
 
 - The detection is conservative and semantic: an own `Result` property on a non-task, an `async void` event handler, and an awaited, assigned or returned task are not flagged. Accessors and constructors with a body are scanned as units of their own, so a `sync-over-async` `.Result` inside a getter is found.
+- On an unscoped query each file of top-level statements is scanned as a unit too, listed as `<path>/Program.cs (top-level)`.
 - The list is inherently small - most methods carry no smell. Omit `risk` to see all of them.
 - Read `testMatchesFiltered` before concluding that a token is wrong: a filtered zero arrives next to an `availableRisks` list that does not contain the queried token, which reads like a misspelled token although the token was right and only its carriers were test code. A blocking `.Result` deadlocks a test run exactly as it does production code.
 - On zero matches, `availableRisks` lists the tokens present in scope; an empty list means none was recorded in a scope that was scanned (the field is omitted when nothing matched the scope).
@@ -131,7 +132,7 @@ Finds methods that leak a disposable - an `IDisposable` or `IAsyncDisposable` cr
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `disposableType` | string | no | - | Filter to methods leaking this type (case-insensitive simple name, for example `FileStream` or `SqlConnection`). Omit to list methods leaking any disposable. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `includeTests` | boolean | no | `false` | Include test-project methods. |
 
 **Response.** `scope`, `note`, `disposableType`, `methodsScanned`, `disposableCreationsChecked`, `disposableFactoryReturnsNotChecked`, `factoryReturnTypes`, `matches`, `availableDisposableTypes` and `testMatchesFiltered`. Each hit carries the method's `name`, `declaringType`, `namespace` and its `leakedTypes`.
@@ -139,7 +140,7 @@ Finds methods that leak a disposable - an `IDisposable` or `IAsyncDisposable` cr
 **Notes.**
 
 - Only the two unambiguous drops are reported: a bare `new X();` statement, whose result is immediately discarded, and `var x = new X();` where the local is never referenced again. Everything that transfers or keeps ownership is not flagged: a `using` statement or declaration, `return new X()`, a field or property assignment, a constructor or method argument (`new StreamReader(stream)`), a fluent `new X().Do()`, or a local that is used or disposed later.
-- Constructors and accessors with a body are scanned as units of their own, so a constructor that drops a `new FileStream(...)` is found.
+- Constructors and accessors with a body are scanned as units of their own, so a constructor that drops a `new FileStream(...)` is found. On an unscoped query each file of top-level statements is a unit too, listed as `<path>/Program.cs (top-level)`.
 - `disposableCreationsChecked` is the denominator of the whole answer: the disposable creations (leaked or not) the two rules were applied to. A zero therefore reads as "0 leaks among N creations checked". **0 of 0** means nothing was looked at - either no creation in scope, or the run could not resolve the created types, because disposable-ness is a semantic verdict and an unresolved type counts in neither number. Check `get_diagnostics` for the scope.
 - `disposableFactoryReturnsNotChecked` with `factoryReturnTypes` counts and names the disposables the same units obtained without `new` (a factory call or an awaited result; tasks are excluded). They are counted but not judged, because a factory does not always hand over ownership. A dropped `MSBuildWorkspace.Create()` or `Process.Start()` hides there; read those units by hand.
 - On a zero with a `disposableType` filter, `availableDisposableTypes` lists the leaked types actually present in scope - read that empty filtered result as "no such leaked type in production", not as "no leaks", and use `testMatchesFiltered` to see whether the filter is the reason. On an unfiltered zero the list is empty by construction, because every leaked type would have matched; there the denominator carries the information.
@@ -156,14 +157,15 @@ Finds the types that subscribe to a C# event - a `+=` whose left-hand side is an
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `eventName` | string | no | - | Filter to types subscribing to this event. Matched by the event name (`Click`) or the qualified key `DeclaringType.EventName` (`Button.Click`), case-insensitively. Omit to list every type with any subscription. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `includeTests` | boolean | no | `false` | Include test-project types. |
 
-**Response.** `scope`, `note`, `event`, `typesScanned`, `subscriptionSitesChecked`, `subscriptionSitesUnresolved`, `matches`, `availableEvents` and `testMatchesFiltered`. Each hit carries the subscribing type's `name`, `namespace` and the `events` it subscribes to. A partial type is one row with the events of all its declarations; `files` lists the subscribing files when there are several. Rows that would read alike add `fullName` (two types of one name, such as `Foo` and `Foo<T>`) or `project` (the same type compiled in two projects, as with a linked file). `typesScanned` counts types, a partial type once.
+**Response.** `scope`, `note`, `event`, `typesScanned`, `subscriptionSitesChecked`, `subscriptionSitesUnresolved`, `matches`, `availableEvents` and `testMatchesFiltered`. Each hit carries the subscribing type's `name`, `namespace`, the `events` it subscribes to, `unreleased` and, where the type's views wire handlers in XAML, `markupWires` (handler, view count, views). A partial type is one row with the events of all its declarations; `files` lists the subscribing files when there are several. Rows that would read alike add `fullName` (two types of one name, such as `Foo` and `Foo<T>`) or `project` (the same type compiled in two projects, as with a linked file). `typesScanned` counts types, a partial type once.
 
 **Notes.**
 
-- Only a resolved event left-hand side counts. A `+=` on an `int`, a `string` or a delegate field (delegate combination, not an event) is skipped. This version captures subscriptions (`+=`) only.
+- Only a resolved event left-hand side counts. A `+=` on an `int`, a `string` or a delegate field (delegate combination, not an event) is skipped.
+- `unreleased` lists each subscription that no `-=` of the type removes (`Event <- Handler`). A `-=` counts for the same event and handler on any receiver, or, for a held delegate, on its publisher; a lambda subscription never matches and is always listed; a remove accessor's `-= value` does not release a handler the type wired itself. An empty list means every subscription has a matching `-=`, a missing list means not measured. It is a place to look, not a proven leak. A partial type's subscription counts once, and an Avalonia named element is the type's own publisher. XAML-wired handlers (`markupWires`) owe no `-=` and are never `unreleased`.
 - `subscriptionSitesChecked` is the number of `+=` sites the rule was applied to across the scanned units, and `subscriptionSitesUnresolved` how many of them had a left-hand side whose type did not resolve and were therefore not judged at all. The pair separates three different zeros: `0 of 0` (nothing to see), `0 of 7, 0 unresolved` (seven `+=` on non-events - a real absence) and `0 of 7, 7 unresolved` (an unmeasured scope). The unresolved-site case is flagged by the pair itself. A named event whose scope records no subscription at all also carries a did-you-mean note, and a scope with nothing scanned carries a separate "nothing scanned" note.
 - The unresolved count is `0` on any solution whose types resolve, and it is not implied by `incompleteProjects`: that check only asks whether core references bind, so a project that resolves `System.Object` and fails on one framework or NuGet assembly loses every fact typed by it while still looking healthy. Use `get_diagnostics` to name the projects, then restore or rebuild, refresh the session and run again.
 - Read `testMatchesFiltered` first when a named event comes back empty: a filtered zero arrives beside an `availableEvents` list that does not contain the queried name, which reads like a wrong name although the name was right and only its subscribers were tests.
@@ -181,7 +183,7 @@ Finds symbols that carry a given attribute - the cross-cutting query that a name
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `attribute` | string | yes | - | The attribute to find, for example `Obsolete`, `ApiController` or `Fact`. `attributeName` is accepted as an alias. |
 | `kinds` | string | no | `all` | `all` (types + methods + properties + fields), `type`, `method`, `property` or `field`. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 
 **Response.** `scope`, `attribute`, `kinds`, `symbolsScanned` and `matches`. Each hit carries its `kind`, `name`, `declaringType`, `namespace` and the raw stored `attributes` list, so you see the ground truth. On the type axis a partial type is one row (its attribute lists combined) and is counted once in `symbolsScanned`; type rows that would read alike add `fullName` (`Foo` and `Foo<T>`) or `project` (the twin rows of a linked file), and member rows that would read alike - overloads, members of nested or generic namesakes - add `declaringTypeFullName` and `signature`.
 
@@ -203,7 +205,7 @@ Finds methods by their inferred return role - what kind of operation the method 
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `returnsSemantic` | string | yes | - | The role to match: `command`, `query`, `predicate`, `factory`, `mapper`, `validator`, `initializer`, `handler` or `builder`. Exact match, case-insensitive. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `includeTests` | boolean | no | `false` | Include test-project methods. |
 
 **Response.** `scope`, `note`, `returnsSemantic`, `methodsScanned`, `matches`, `availableReturnsSemantics` and `testMatchesFiltered`. Each hit carries the method's `name`, `declaringType`, `namespace` and its role.
@@ -226,7 +228,7 @@ Finds methods by a deterministic code trait - what a method's body does, compute
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `trait` | string | yes | - | One of `linq`, `linq-in-loop`, `reflection`, `throws`. Case-insensitive; any other value is rejected. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `includeTests` | boolean | no | `false` | Include test-project methods. |
 
 What each trait means:
@@ -288,7 +290,7 @@ Reports the provenance of each semantic field of a symbol or a scope: is the val
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `symbol` | string | no | - | An exact, case-sensitive type or method name for one symbol. Omit to map a whole scope. |
-| `scope` | string | no | `solution` | When `symbol` is omitted: `solution` maps every symbol, or a namespace prefix narrows it. Ignored when `symbol` is given. |
+| `scope` | string | no | `solution` | When `symbol` is omitted: `solution` maps every symbol, or a namespace or type-name prefix narrows it. Ignored when `symbol` is given. |
 | `summaryOnly` | boolean | no | `false` | Return only the solution-wide tally, without the per-symbol entries. Use it on a large solution where the full per-symbol map would exceed the token limit. |
 
 **Response.** `note`, `scope`, `entries` and `tally`. The scope echoes `symbol` when you queried one symbol.
@@ -316,14 +318,25 @@ Lists dead-code suspects as a queryable list, where the quality insights only gi
 | Parameter | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `includeTests` | boolean | no | `false` | Include test-project methods and types. |
 | `kinds` | string | no | `method` | `method` - private methods with no detected caller; `type` - types with no incoming reference in the reliable reverse type fan-in; `all` - both. |
 
-**Response.** `scope`, `note`, `methodsScanned`, `deadMethods`, `typesScanned`, `deadTypes`, `methodsIneligible`, `typesIneligible`, `typesUnexamined`, `testMethodsFiltered`, `testTypesFiltered`, `methodsIneligibleNotPrivate`, `methodsIneligibleFrameworkInvoked`, `methodsIneligibleUnanalyzedCallers`, `typesIneligibleStructural`, `typesIneligibleTestScaffolding`, `typesIneligibleFrameworkActivated`, `typesIneligibleMarkupReferenced`, `methodsJudged` and `typesJudged` (what was judged: scanned minus ineligible, counted per type and project, not per row) and, where they apply, `generatedCodeNote`, `namesakeHiddenNote`, `inertGeneratedUsersNote`, `publicApiNote`, `packageContentNote` with `deadTypesFromPackageContent`, `frameworkInvokingAttributes` and `typeWithholdingAttributes` (each with an `...Omitted` tail), `solutionAttributesNote`, `typeAttributesNote` and `conventionNamesNote`. The counters are omitted at zero. Each dead method carries `name`, `declaringType` and `namespace`; each dead type carries `name`, `kind`, `accessibility` and `namespace`, and `publicApi: true` on a library's public type; a candidate in a project where a source generator did not run also carries `missingGeneratedCode: true`. Rows that would otherwise read alike say which one they are: member rows add `declaringTypeFullName` and `signature` (overloads, members of nested or generic namesakes), type rows `fullName`, and a row names its `project` whenever another project compiles the same declaration. A file that several projects compile is one row naming those projects in `projects`, and a multi-targeted project is named by the builds that declare the row, or by its plain name where all builds do. Each axis is capped at 200.
+**Response.** `scope`, `note`, `methodsScanned`, `deadMethods`, `typesScanned`, `deadTypes`, `methodsIneligible`, `typesIneligible`, `typesUnexamined`, `testMethodsFiltered`, `testTypesFiltered`, `methodsIneligibleNotPrivate`, `methodsIneligibleFrameworkInvoked`, `methodsIneligibleUnanalyzedCallers`, `typesIneligibleStructural`, `typesIneligibleTestScaffolding`, `typesIneligibleFrameworkActivated`, `typesIneligibleMarkupReferenced`, `methodsJudged` and `typesJudged` (what was judged: scanned minus ineligible, counted per type and project, not per row) and, where they apply, `generatedCodeNote`, `namesakeHiddenNote`, `inertGeneratedUsersNote`, `publicApiNote`, `packageContentNote` with `deadTypesFromPackageContent`, `frameworkInvokingAttributes` and `typeWithholdingAttributes` (each with an `...Omitted` tail), `solutionAttributesNote`, `typeAttributesNote` and `conventionNamesNote`. The counters are omitted at zero. Each dead method carries `name`, `declaringType` and `namespace`; each dead type carries `name`, `kind`, `accessibility` and `namespace`, and `publicApi: true` on a library's public type; a candidate in a project where a source generator did not run also carries `missingGeneratedCode: true`. Rows that would otherwise read alike say which one they are: member rows add `declaringTypeFullName` and `signature` (overloads, members of nested or generic namesakes), type rows `fullName`, and a row names its `project` whenever another project compiles the same declaration. A file that several projects compile is one row naming those projects in `projects`, and a multi-targeted project is named by the builds that declare the row, or by its plain name where all builds do. The scanned, ineligible, attribute and test-filtered counts count one per declaring file as the rows do, so a file several projects compile counts once. Each axis is capped at 200.
 
 | Field | Meaning |
 |---|---|
+| `kept`, `keptNote` | Candidates that a code note keeps on purpose (see "Code notes" below), listed apart instead of hidden: per entry the `reason`, `via` (for a note in another tool's spelling, the attribute or rule it was read from, such as `UsedImplicitly` or `IDE0051`), the note's `file` and `line`, the declaration's `lines` and any `caution` text. |
+| `notesNoLongerNeeded` | Noted code that has users again, with `users`: the note can go. |
+| `notesWithoutReason` | A `keep` note without a reason: incomplete. |
+| `keepHint` | Once, when anything is listed: how to write a note (`Kept on purpose? Write /// <ai keep="who or what uses it" /> on the line above the declaration.`). |
+| `internalMethodsWithoutCallers`, `internalWithoutCallersNote` | Internal methods without any recorded caller, as a capped list apart from the verdict: a disclosure, not a verdict, because an assembly that `InternalsVisibleTo` names is not seen. |
+| `docCrefOnlyUsers`, `docCrefOnlyNote` | On a listed method that another type's documentation comment names: those types. The method stays listed, because removing it breaks the reference. |
+| `docCrefOnlyTypesNote` | Types left off the list only because documentation `cref`s name them. |
+| `dynamicCallNote` | Methods whose name a call on a `dynamic` receiver uses stay listed and are marked `namedByDynamicCall: true` (including calls in property accessors, operators, constructors' base arguments and every target framework's build). |
+| `unloadedFriendsNote` | Internal rows in a project that grants its internals to an assembly the solution does not load carry `unloadedFriends` (up to three names) and `unloadedFriendsCount`. |
+| `uncompiledSourceFilesNote`, `uncompiledSourceFiles` | Source files in a project folder that no loaded build compiles (for example the platform files of a target framework this load did not include), per project with `project`, `files` and `examples`. |
+| `scaffolding` | On a listed static class that documentation snippets hold: `mdsnippets` (the repository uses MarkdownSnippets and the class holds a named region) or `samples-path` (the class sits under a samples, docs, examples, snippets or demos folder). The row stays listed. |
 | `namesakeHiddenNote` | Names types kept off the list only by the users of a same-named type. |
 | `inertGeneratedUsersNote` | Names types kept off the list only by generated documents that nothing uses. |
 | `frameworkInvokingAttributes` | The attributes that kept private methods off the list because a framework may use them to call the method, the largest first, at most 10, each with `attribute` and `methods`; `frameworkInvokingAttributesOmitted` counts the names beyond the cap. |
@@ -343,7 +356,8 @@ The three notes say what to check before deleting; they change no verdict - the 
 - Committed `*.Designer.cs` and `*.g.cs` files are read for references but never judged: nothing declared in them is reported as a candidate.
 - A partial type is one candidate and one scanned type, judged as a whole: an exemption one of its declarations earns (a static `Main`, for example) holds for the whole type.
 - A candidate marked `missingGeneratedCode: true` sits in a project where a source generator or the WPF markup compiler did not run; `generatedCodeNote` counts them. Treat them as unjudged, not as dead - the missing code may be their caller.
-- The type axis subtracts the structurally fan-in-invisible forms: interfaces, static and `*Extensions` classes, framework-, DI- and reflection-activated types (a MEF part - a type with an export attribute on itself or on a method, property or field - among them, counted under `typesIneligibleFrameworkActivated`, as is a type with a `[ModuleInitializer]` method or a method carrying an attribute a framework may use to call it), WPF/XAML types and MVC controllers. The polyfills the compiler needs where the project uses the feature (`IsExternalInit`, `RequiredMemberAttribute`, `CompilerFeatureRequiredAttribute`, `ExtensionAttribute`) are not listed either.
+- The type axis subtracts the structurally fan-in-invisible forms: interfaces, `*Extensions` classes (static classes are judged), framework-, DI- and reflection-activated types (a MEF part - a type with an export attribute on itself or on a method, property or field - among them, counted under `typesIneligibleFrameworkActivated`, as is a type with a `[ModuleInitializer]` method or a method carrying an attribute a framework may use to call it), WPF/XAML types and MVC controllers. The polyfills the compiler needs where the project uses the feature (`IsExternalInit`, `RequiredMemberAttribute`, `CompilerFeatureRequiredAttribute`, `ExtensionAttribute`) are not listed either.
+- A type used only through one of its nested types (for example `using static Outer` or `Outer.Inner` as a type argument), and an outer type holding a nested type a framework creates, is not listed; a nested type that names only its sibling does not keep the outer type off the list. A method looked up by reflection with a constant name on `typeof(T)`, through a local holding `typeof(T)` or through `MakeGenericType`, and a custom marshaler's factory method, count as used.
 - A type is used when a `.cshtml` view the Razor generator compiled, a file of top-level statements, source-generated code, an ASP.NET Web Forms `Inherits=` or `Class=` directive, or markup naming it as a nested `prefix:Outer+Inner` type references it (see `find_usages`). A generic type parameter named like a solution type is not a use of it.
 - What a source generator declares is never judged, like committed `*.Designer.cs` and `*.g.cs` files.
 - Where a dead-type candidate is reachable from a Visual Basic or F# project, the note says `NOT ANALYSED` and names the projects: a use there leaves no edge.
@@ -356,6 +370,15 @@ The three notes say what to check before deleting; they change no verdict - the 
 - `testMethodsFiltered` and `testTypesFiltered` report candidates the default test filter removed, so a zero that is the filter's does not read like a zero that is the code's.
 - Works on a recalled session.
 
+**Code notes: code that is unused on purpose.** A note on the line above a declaration says that the code is kept on purpose and why:
+
+```csharp
+/// <ai keep="Loaded by name from plugins.json." />
+private void Activate() { ... }
+```
+
+`/// <ai caution="..." />` warns before a change without changing any verdict. aicb also reads what the code already says in other tools' spelling: `[UsedImplicitly]`, `[PublicAPI]`, an attribute marked `[MeansImplicitUse]`, `[IsNotDeadCode]`, `[DynamicallyAccessedMembers]` on a type, a suppressed IDE0051, IDE0052, CA1812 or CA1823, and the target of a `[DynamicDependency]` (down to one overload where the signature names one). Notes on indexers, positional record parameters and C# 14 extension members are read too, and a note on a member alone counts even when the solution has no other note. `find_dead_code`, `find_production_dead` and the unused-code insights of `list_insights` decide without the notes, then list noted code separately under `kept`, with its reason and its lines, instead of hiding it. A note on code that has users again is reported under `notesNoLongerNeeded`, and a `keep` without a reason under `notesWithoutReason`. All of these fields are omitted when the solution has no note. Values of `<ai>` tags that contain XML entities (`&amp;`, `&lt;`) are shown decoded in every answer.
+
 ### `find_production_dead`
 
 Finds production-dead symbols - public or internal types and methods that are used, but only by tests. This is the feature you built and tested but never wired into production. It is exactly what `find_dead_code` misses, because a symbol with test callers has a fan-in greater than zero.
@@ -365,17 +388,17 @@ Finds production-dead symbols - public or internal types and methods that are us
 | Parameter | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `kinds` | string | no | `all` | `all` (methods + types), `method` or `type`. |
 
-**Response.** `scope`, `note`, `publicApiNote` (where it applies), `methodsScanned`, `candidatesWithoutAnyCaller`, `deadMethods`, `typesScanned`, `deadTypes`, `methodsIneligible` and `typesIneligible`. Each method carries `name`, `declaringType`, `namespace` and `testCallerCount`; each type carries `name`, `kind`, `accessibility`, `namespace` and `testReferenceCount`; either carries `publicApi: true` when it belongs to a library's public API. Rows that would otherwise read alike add `declaringTypeFullName` (method rows; one row stands for all overloads), `fullName` or `project` (type rows), and a row names its `project` whenever another project compiles the same declaration. A type of a file that several projects compile is one row with `file`, `projects` and `declinedIn`, and a multi-targeted project is named by the builds that declare it. Types are counted and exempted as in `find_dead_code`, and a copy of a linked file that another project's production code uses is not listed. Each axis is capped at 200.
+**Response.** `scope`, `note`, `publicApiNote` (where it applies), `methodsScanned`, `candidatesWithoutAnyCaller`, `deadMethods`, `typesScanned`, `deadTypes`, `methodsIneligible` and `typesIneligible`, plus `kept` and `keptNote` for code a code note keeps on purpose (see "Code notes" under `find_dead_code`). A dead type that only documentation comments name carries `docCrefOnlyReferrers`, the comments a removal would break; a documentation comment is not a production use. Each method carries `name`, `declaringType`, `namespace` and `testCallerCount`; each type carries `name`, `kind`, `accessibility`, `namespace` and `testReferenceCount`; either carries `publicApi: true` when it belongs to a library's public API. Rows that would otherwise read alike add `declaringTypeFullName` (method rows; one row stands for all overloads), `fullName` or `project` (type rows), and a row names its `project` whenever another project compiles the same declaration. A type of a file that several projects compile is one row with `file`, `projects` and `declinedIn`, and a multi-targeted project is named by the builds that declare it. Types are counted and exempted as in `find_dead_code`, and a copy of a linked file that another project's production code uses is not listed. Each axis is capped at 200.
 
 **Notes.**
 
 - The predicate is: direct callers exist, and the production impact is zero - the same production fan-in that `impact_of_change` reports. The test callers prove that the symbol is real and reachable rather than reflection-only noise; the production zero flags it as unwired.
 - Methods are judged over their dispatch family: the method itself plus the same-named members of its declaring type's ancestry (base chain and interfaces, transitively). A call bound to `IFoo.Bar` records its edge on `IFoo.Bar`, so an interface member's production callers are seen and a concrete implementation is not a false positive, while a same-named method on an unrelated type neither lends evidence nor suppresses it. Where an interface has several implementers, the count can include tests that ran against a different one.
 - Every judgement is made per declaration: the family starts from the candidate's own declaration and its own ancestry, and its production impact is the per-declaration closure `impact_of_change` reports, so a same-named type in another project or namespace neither lends callers to a candidate nor takes them away. A partial type split over several files is one row. A `partial class Program` in the global namespace - the declared half of a top-level-statements entry point - is an entry point, not a candidate. Nothing declared in a committed `*.Designer.cs` or `*.g.cs` file is reported.
-- Dispatch and framework escapes are exempt: virtual, override and abstract members; well-known interface members such as `Dispose` or `Equals`; `On*` event handlers; `[RelayCommand]` and serialization-callback attributes; and whole XAML, test-scaffolding and framework-host types. Types use the same exemption taxonomy as `find_dead_code`, MEF parts included.
+- Dispatch and framework escapes are exempt: virtual, override and abstract members; well-known interface members such as `Dispose` or `Equals`; `On*` event handlers; `[RelayCommand]` and serialization-callback attributes; and whole XAML, test-scaffolding and framework-host types. Types use the same exemption taxonomy as `find_dead_code`, MEF parts included; static classes are judged. A plug-in of a solution abstraction that production code wires by name for all its other implementations is judged. A reference from a type's own nested type is not production use of it; a type that tests reach only through one of its nested types is listed with those tests, and production code that reaches only a nested type keeps the outer type.
 - **Library public API.** As in `find_dead_code`, a type of a library's public API carries `publicApi: true`, and so does a public method of such a type, or a protected or protected internal one where the type is neither sealed nor static. Nothing is exempted; `publicApiNote` (`LIBRARY PUBLIC API: ... methods and types carry publicApi:true ...`) says that a consumer outside the solution records no edge, so for them 'no production caller' covers this solution only.
 - Uses from `.cshtml` views the Razor generator compiled are read here as in `find_usages`; when views were not compiled, a non-empty candidate list carries the `VIEWS NOT READ` sentence (see `find_usages`).
 - Test-project symbols are the callers that matter here, never candidates themselves: a test method is not production-dead. A field initializer in a test class counts as test code, not as a production consumer.
@@ -394,7 +417,7 @@ Finds "god object" candidate classes - a class with too many members, a Single R
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `minMembers` | integer | no | `25` | The member-count floor: only classes with at least this many members are listed. Values below 1 are raised to 1. Raise it, for example to 40, for only the worst offenders; lower it to explore. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `includeTests` | boolean | no | `false` | Include test-project types. |
 
 **Response.** `scope`, `minMembers`, `classesScanned`, `matches` and `testMatchesFiltered`. Each match carries `name`, `namespace`, the total `members` and the breakdown `methods`, `properties` and `fields`. Ranked by member count descending, capped at 200.
@@ -418,17 +441,17 @@ Queries per-method complexity directly, or ranks the complexity hotspots. Both m
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `symbol` | string | no | - | An exact, case-sensitive method name, bare (every same-named method) or qualified as `Type.Member` (that type's member only). Omit to rank all methods by complexity. |
 | `minComplexity` | integer | no | `0` | When ranking: include only methods whose ranking complexity is at least this value. `0` means no filter. |
-| `scope` | string | no | `solution` | When ranking: `solution` or a namespace prefix. Ignored when `symbol` is given. |
+| `scope` | string | no | `solution` | When ranking: `solution`, a namespace prefix or a type's full name. Ignored when `symbol` is given. |
 | `includeTests` | boolean | no | `false` | When ranking: include test-project methods. Ignored in the by-name lookup. |
 | `rankByCognitive` | boolean | no | `false` | When ranking: sort and filter by cognitive complexity instead of cyclomatic complexity. Both numbers are always present per method; this only changes the axis. Ignored in the by-name lookup. |
 
-**Response.** `scope`, `mode` (`symbol` or `ranked`), `note`, `minComplexity`, `minComplexityBoundary`, `methodsScanned`, `methods`, `nearest` and `testMethodsFiltered`. Each method entry carries `name`, `declaringType`, `namespace`, `cyclomaticComplexity`, `cognitiveComplexity` and `parameterCount`, plus `project` where two projects compile the same type. Capped at 200 - the top entries when ranking.
+**Response.** `scope`, `mode` (`symbol` or `ranked`), `note`, `minComplexity`, `minComplexityBoundary`, `methodsScanned`, `methods`, `nearest` and `testMethodsFiltered`. Each method entry carries `name`, `declaringType`, `namespace`, `cyclomaticComplexity`, `cognitiveComplexity` and `parameterCount`, plus `project` where two projects compile the same type. There is one row per declaration: a row carries `projects` when several projects compile its file alike, and `methodsScanned` and the test-filtered count count declarations. Capped at 200 - the top entries when ranking.
 
 **Notes.**
 
 - The complexity floor is inclusive: a method whose ranking complexity is exactly `minComplexity` is listed, and a filtered answer states that in `minComplexityBoundary`. `solution_metrics` counts methods over its threshold strictly, so at the same number its count is smaller by exactly these boundary methods.
 - The by-name lookup is never filtered by tests or by the floor, and it also resolves a user-defined operator, an accessor or a constructor by its metadata name (`op_Equality`, `get_Items`, `.ctor` - the last unions every constructor in the solution). The ranked hotspot view stays methods-only.
-- A by-name lookup that matches no method carries a `nearest` suggestion, the closest declared name. If the exact name resolves to a declared type rather than a method, the note says so and points to `find_symbol` or `symbol_signature`. An empty ranking never steers: nothing above the complexity floor is a measurement, not a typo. The other way to an empty ranking is a `scope` that matches no namespace: `methodsScanned` is then `0`, and a `note` says where to look instead (the namespace of a type the prefix names, the namespaces that contain the prefix, or the closest namespace).
+- A by-name lookup that matches no method carries a `nearest` suggestion, the closest declared name; a `global::`-qualified name that matches nothing gets a note naming the types that do declare that member. If the exact name resolves to a declared type rather than a method, the note says so and points to `find_symbol` or `symbol_signature`. An empty ranking never steers: nothing above the complexity floor is a measurement, not a typo. The other way to an empty ranking is a `scope` that matches no namespace: `methodsScanned` is then `0`, and a `note` says where to look instead (the namespace of a type the prefix names, the namespaces that contain the prefix, or the closest namespace).
 - `testMethodsFiltered` counts the test-project methods the filter removed; it is counted over the removed population, which `methodsScanned` does not include, so it can exceed that number. When the strongest filtered method would have landed inside the shown ranks, a note names it and the rank it would hold - a count alone cannot tell you whether the missing entries sat at the bottom or at the top.
 - When the two complexity axes would deliver different sets of methods, a leading note names the axis that ordered this list and the methods the other axis would have shown. The note stays silent when they agree.
 - Works on a recalled session. A session recorded before cognitive complexity existed reports `0` for it.
@@ -474,11 +497,13 @@ Detects circular namespace dependencies - groups of namespaces that depend on ea
 | `scope` | string | no | `solution` | `solution` reports every cycle; a namespace prefix narrows the report to cycles that touch it. The analyzed graph stays the whole solution, so `namespacesScanned` does not change. |
 | `includeTests` | boolean | no | `false` | Include test projects. Off by default, because a test-to-production reference is one-way and not an architecture cycle. |
 
-**Response.** `scope`, `namespacesScanned`, `cyclesFound` and `cycles`. Each cycle lists the participating `namespaces`, its `size`, the `projects` in which they are declared, `edgeCount` and the witness `edges`. Each witness carries `fromNamespace`, `toNamespace`, `fromType`, `toType` and `typeEdgeCount`, and the cycle carries `spansMultipleProjects`.
+**Response.** `scope`, `namespacesScanned`, `cyclesFound` and `cycles`. Each cycle lists the participating `namespaces`, its `size`, the `projects` in which they are declared, `edgeCount` and the witness `edges`. Each witness carries `fromNamespace`, `toNamespace`, `fromType`, `toType` and `typeEdgeCount`, and `docCrefOnly: true` where only a documentation comment makes the edge; the cycle carries `spansMultipleProjects` and, where such edges occur, `docCrefOnlyEdgeCount`. A documentation-only edge still counts toward the cycle.
 
 **Notes.**
 
 - Each reported cycle is a strongly connected component of at least two namespaces, listing the participating namespaces plus witness type-to-type edges, one per directed namespace pair, that show why each link exists.
+- Objects created inside method bodies and methods passed as delegates count as type uses, so a cycle can run through them; a record's compiler-generated `IEquatable<Self>` and an attribute on a local function or lambda are no dependencies.
+- Each cycle's witness type pair is picked in a stable way, so a growing codebase moves a listed witness only where the new reference sorts in.
 - Read the witnesses as examples, not as a work list: `edgeCount` counts directed namespace pairs, and each witness carries `typeEdgeCount` - how many distinct type-to-type references cross that one boundary. Where `typeEdgeCount` is 1, the example is the inventory; where it is higher, breaking the shown reference leaves the namespace edge standing and the next reference surfaces.
 - A cycle inside one assembly is pure namespace organization and can be refactored freely. A cycle that spans assemblies means a namespace is reused across assembly boundaries - a different and often more telling situation, since project-reference cycles are compiler-forbidden.
 - Namespace edges are derived from fully qualified facts, so a same-named type in two namespaces is never conflated, and external references are ignored. Only cycles inside the solution are reported.
@@ -547,7 +572,7 @@ Finds documentation drift - XML documentation comments that no longer match a me
 | Parameter | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
-| `scope` | string | no | `solution` | `solution` or a namespace prefix. |
+| `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 
 **Response.** `scope`, `methodsScanned`, `methodsWithDocTags` and `findings`. Each finding carries the method's `name`, `declaringType`, `namespace`, its check `kind` and a human-readable `detail`. Capped at 200.
 

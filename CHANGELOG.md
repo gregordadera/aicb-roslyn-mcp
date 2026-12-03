@@ -4,6 +4,148 @@ Versions follow `Major.Minor.Series.Build`. The build number rises by one for ev
 change that lands, so gaps between published versions are normal - not every build is
 released.
 
+## 0.5.600.1 (unreleased) - A structure model for CodeCivitas, one shared MCP server for all your agents, code notes for code that is unused on purpose, and questions about a single overload
+
+**Who is affected.** Everyone on the MCP server: reconnect your client once, because the descriptions of 33 of the 54 default tools or of their parameters changed: `analyze_solution`, `apply_solution_config`, `assert_absence`, `batch`, `call_graph`, `calls_external`, `coverage_gaps`, `describe_api_surface`, `detect_circular_dependencies`, `evaluate_change_set`, `explain_symbol`, `find_by_attribute`, `find_by_event_subscription`, `find_by_side_effects`, `find_dead_code`, `find_implementations`, `find_overrides`, `find_resource_usages`, `find_symbol`, `find_tests_for`, `find_unresolved_bindings`, `find_usages`, `get_diagnostics`, `impact_of_change`, `instantiation_sites`, `measure`, `refresh_session`, `resolve_injection`, `review_context`, `server_info`, `symbol_metrics`, `symbol_signature` and `usage_report`. Several tools outside the default pool changed as well. No tool was removed or renamed, and no parameter was removed or renamed.
+
+- **Two new tools, opt-in:** `export_model` and `close_session`, in the new `model-export` bundle (see "export_model: the structure model for CodeCivitas"). They are not in the default pool; the complete server surface is now 84 tools.
+- **New optional parameters:** `evaluate_change_set` takes `compile`; `apply_solution_config` takes `domainRulesJson` and `layerRulesJson`. Old calls behave as before.
+- **Schema:** `apply_solution_config` lists its optional text parameters as plain strings, without a `null` type or a `null` default. A `null` argument is still accepted.
+- **Symbol names:** `find_usages`, `impact_of_change`, `find_tests_for` and `review_context` accept a parameter list such as `Order.Save(int, string)` and answer for that one overload.
+
+**Scripts that read these answers should check the following.** No field was removed or renamed. New fields and values:
+
+- **`find_usages`:** a property or field user carries `access` (`read`, `write` or `both`). A bare member name that several types declare carries `namesakes`, with a qualified form to ask instead (also on `impact_of_change` and `find_tests_for`). Item marks: `unresolvedReference` (the user's build could not bind the name), `implementationMethodOnly` (reached only through the method the compiler emits for a C# 14 extension member), `textuallyInvisible` (the user does not spell the name) and `atDeclaringType` (a user without a member of its own, such as a finalizer). `docCrefOnlyNotListed` counts documentation-only users the cap left out. Constructor sites are listed by the key a method answer and `call_graph` use (`App.Owner.Owner()`, a static constructor `App.Owner.static Owner()`) instead of `.ctor` and `.cctor`.
+- **`impact_of_change`:** the `saturation` block can carry `unsaturatedProductionCount`, the count the risk word was graded by when a large cycle would otherwise decide it.
+- **`find_dead_code`:** `kept`, `keptNote`, `notesNoLongerNeeded`, `notesWithoutReason` and `keepHint` (code notes, see below); `internalMethodsWithoutCallers`; `docCrefOnlyUsers` and `docCrefOnlyTypesNote`; `dynamicCallNote` with the row mark `namedByDynamicCall`; `unloadedFriendsNote` with `unloadedFriends` and `unloadedFriendsCount`; `uncompiledSourceFilesNote` and `uncompiledSourceFiles`; the row value `scaffolding` (`mdsnippets` or `samples-path`). `find_production_dead` carries `kept`, `keptNote` and `docCrefOnlyReferrers`.
+- **`get_diagnostics`:** `unknownLanguageVersions`, `staleRestore`, and on entries `builtByTargetsOf`, `otherToolchain`, `packagesConfig` and `missingPackages`; `generatedCodeGaps` carries `projectsNotListed`, and `uninitializedSubmodules` entries carry `incompleteProjects`.
+- **The session object** (`analyze_solution`, `refresh_session` and every answer that carries it): `unrestoredRun` names projects without restore output, what that costs the answers and the repair. `refresh_session` returns `revision`.
+- **`evaluate_change_set`** with `compile: true`: a `compile` block (`projectsCompiled`, `errorsBefore`, `introducedCount`, `introduced`).
+- **`coverage_gaps`:** `unfollowedAccessorCallersByKind`, `unfollowedRaise`, `behindUnknownReach`, and `parameters` where overloads would read alike. `find_by_complexity_and_coverage` carries `commandCreditRefused`, `unfollowedRaise` and `behindUnknownReach`.
+- **`instantiation_sites` and `lifecycle_of`:** `matchedAs`, `caseCandidates`; `instantiation_sites` also `namesakes`, and it names a constructor site `Owner` (static: `Owner (static)`) instead of `.ctor` and `.cctor`.
+- **Other tools:** `find_implementations` rows carry `declaringType` for nested implementations; `symbol_signature` carries `builds`; `symbol_metrics` rows carry `projects`; `find_overrides` carries `generatedSourcesNote` and the label `(generated base, not indexed)`; `resolve_injection` rows carry `keyMayBeNull`; `detect_circular_dependencies` edges carry `docCrefOnly` and cycles `docCrefOnlyEdgeCount`; `batch` keeps the counts of an omitted answer under `summary`; `usage_report` tool rows carry `errorSamples`; `list_skills` bundles carry `enable`; `apply_solution_config` leaves out the profile and list ids it did not set instead of writing `null`.
+- **Counts can move.** Usage counts, coupling (Ce and Ca) and dependency lists can rise, because more kinds of code count as a use (objects created inside method bodies, methods passed as delegates, static members named in attribute arguments, documentation references to methods) and can fall, because names that differ only in case and outside types that share a name with yours are kept apart. `find_dead_code`, `find_production_dead` and the unused-type insight now judge static classes, and count one entry per declaring file. `impact_of_change` closures and risk words can rise. Side-effect answers can gain effects through property accessors, indexers and interface members.
+
+**After updating:**
+
+- **Saved data.** Snapshots and saved sessions written by an earlier version are analyzed again the first time they are reused. The first load of each solution runs a full design-time build again, because stored load results of earlier versions are not reused. There is no change to the local aicb database.
+- **MSBuild.** The tool, the installer and the desktop app no longer ship their own copy of two MSBuild assemblies; MSBuild always comes from the installed .NET SDK. When `DOTNET_ROOT` holds only SDKs newer than the runtime aicb runs on, aicb uses the newest SDK it can load from the other .NET installations it finds, and `aicb mcp` and `aicb serve` print one `info:` line naming it.
+- **`.aicb.json`.** aicb writes the file as UTF-8 without a byte order mark. Editing it makes the session stale, and the next refresh reads it again.
+- **Agent skills.** The `aicb-code-review`, `aicb-csharp-context`, `aicb-usage-check` and `aicb-smoke-test` skills changed. The automatic skill sync updates installed copies; `aicb skills sync` does it by hand. No `aicb init --force` is needed.
+
+### export_model: the structure model for CodeCivitas
+
+[CodeCivitas](https://github.com/gregordadera/CodeCivitas) shows a C# solution as a city you can walk through. `export_model` writes what it needs: the analysed structure of a solution as one JSON file in the `codecivitas.model/0.1` format, for any viewer that reads it from disk.
+
+- **Switch it on** with the `model-export` bundle: `AICB_MCP_TOOLS=lean,model-export` (the 72 tools of the lean core, as in Full Select, plus `export_model` and `close_session`), or the bundle in an MCP profile of the desktop app. `AICB_MCP_TOOLS` now accepts bundle names from `list_skills`; they are the stable spelling for scripts. A call to a tool of a bundle that is not switched on is refused with the exact way to switch it on.
+- **What the file holds:** projects (Visual Basic and F# projects are listed as not analyzed), types with all their files and line ranges, kind, access, modifiers, generated parts, role and layer with where each value came from, and metrics; and the relations between types of the kinds `call`, `inherit`, `use`, `inject` and `event`, with counts. Ids stay the same across exports of the same code, and a type's qualified name is the form `find_usages` accepts.
+- **More on request (`include`):** `members` (with signature, qualified name, complexity, overrides and implements), `memberEdges` and the much smaller `memberEdgesCompact`, `notes` (code notes, every `<ai>` key, `[Obsolete]` and TODO/HACK/FIXME comments, with a line pattern a tool can use to find new notes without Roslyn), `usage` (per type and member: `unused`, `testsOnly` or `root`, with how sure it is, the reasons and the doubts; judged code without the field is used, and test projects and generated types are not judged), and `fingerprints`, `references`, `tests`, `testedBy`, `summaries`, `semantics`, `cycles`, `returnsSemantic`, `attributes`, `refactorPriority` (with `refactorLimit`), `diagnostics`, `packageAudit`, `effects`, `effectsVia`, `lifecycle`, `injection`, `insights`, `routes` and `layerRules`. A part that is not asked for leaves the file as earlier versions wrote it.
+- **Current as of the call:** the export compares the session with the files on disk and re-analyzes what changed first (under the auto-refresh mode `off`, call `refresh_session` first). Its answer and `refresh_session` return the same `revision`. `unlessRevision` skips the write when nothing changed, without loading the solution when the server has not loaded it yet. `keepFresh: true` rewrites the file after every later change until a call for that file turns it off or the session ends.
+- **Safe target:** the file is replaced atomically, so a reader never sees half a file, and a reader that holds it open is waited for. `export_model` replaces only an empty file or a model an earlier export wrote; any other file is left alone and the call is refused with the code `foreign-file`. It is therefore listed as not destructive, and a client that approves non-destructive local tools by itself calls it without asking.
+- **Domains and layers:** `apply_solution_config` writes a domain map (`domainRulesJson`) and layer rules (`layerRulesJson`) into the `.aicb.json` next to the solution, without a database and without loading the solution. A layer rule can be limited to one project, in the file, in these calls and in the desktop app's layer profiles.
+- **`close_session`** frees a solution's analysis when you are done with it; `server_info` lists every held session, the session limits and the process memory.
+- **A server for a viewer:** `AICB_MCP_TOOLS=model-export-only` starts a server with only `export_model`, `refresh_session`, `close_session`, `server_info` and `apply_solution_config`, and without a config database. `model-export-live` adds `get_diagnostics`, `review_context`, `evaluate_change_set`, `explain_symbol` and `find_usages`, whose JSON answers there carry the model's type and member ids.
+- **Footprints:** with `AICB_FOOTPRINT_DIR` set to a folder, every aicb process appends one line per tool call that names a symbol to its own file there: the tool, the solution, the revision and the model ids the call named, so a viewer can show what an agent looked at. Without the variable nothing is written.
+- **CLI:** `aicb call export_model --sln <solution> --arg outputPath=<file>` writes the same file without a running server.
+
+### One shared MCP server for several agents
+
+- `aicb serve` runs one aicb process per user and version that serves several MCP clients and loads each solution once for all of them. `aicb mcp --shared` (or `AICB_SHARED=1`) connects a client's `aicb mcp` to it and starts it when none runs; without it the process works alone as before.
+- It listens only on a local channel of the current user, never on the network, and ends by itself after its last client left (`--idle-exit-minutes`, default 10). A solution no connection uses any more is unloaded after `--unclaimed-minutes` (default 15). `aicb serve --status` shows whether it runs and its connections; `--stop` stops it.
+- Each connection keeps its own tool set, MCP profile and config database, and relative paths in its tool arguments are read against the client's folder. `close_session` ends only the caller's use while others still use the solution (`otherConnections`).
+- The shared server is tested on Windows.
+
+### Code notes: code that is unused on purpose
+
+- `/// <ai keep="reason" />` on the line above a declaration says the code is kept on purpose and why; `/// <ai caution="..." />` warns before a change without changing any verdict.
+- AICB also reads what the code already says in other tools' spelling: `[UsedImplicitly]`, `[PublicAPI]`, an attribute marked `[MeansImplicitUse]`, `[IsNotDeadCode]`, `[DynamicallyAccessedMembers]` on a type, a suppressed IDE0051, IDE0052, CA1812 or CA1823, and the target of a `[DynamicDependency]`.
+- `find_dead_code`, `find_production_dead` and the unused-code insights decide without the notes, then list noted code separately as kept, with its reason and its lines, instead of hiding it. A note on code that has users again is reported as no longer needed, a `keep` without a reason as incomplete.
+- Values of `<ai>` tags that contain XML entities (`&amp;`, `&lt;`) are decoded in every answer that shows them.
+
+### Who uses this symbol
+
+- **One overload.** A parameter list (`Type.Method(int, string)`) selects one overload in `find_usages`, `impact_of_change`, `find_tests_for` and `review_context`; parameter names, `ref`/`out`/`in`/`params` and tuple element names are ignored.
+- **Reads and writes.** `find_usages` says whether each property and field user reads, writes or both.
+- **Names shared by several types.** A bare member name that several types declare names those types and a qualified form to ask. A qualified type name whose simple name another type shares is answered for the named type alone, with a note.
+- **Names that differ only in case** (`Make` and `make`, `Token` and `token`) keep their own users, callers, dependencies and coupling, also in exported Markdown. `instantiation_sites` and `lifecycle_of` match a type name as written and name the candidates when a miscased name fits several.
+- **C# 14 extension members.** Properties and indexers declared in an extension block are found, with their receiver and readers, and a call through the method the compiler emits for them counts as a use.
+- **Documentation references.** `impact_of_change` counts the types whose documentation comments name a method as direct users; `find_dead_code` keeps such a method listed and names them, because removing it breaks the reference.
+- **More code counts as a use:** objects created inside method bodies, methods passed as delegates, a static member named without qualifier in an attribute argument, and a method looked up by reflection through a local holding `typeof(T)` or through `MakeGenericType`.
+- **Fewer false users:** an outside type that shares a name with yours, or a name the compiler could not bind, no longer credits your type; a user whose build left the name unbound is marked instead of presented as certain.
+- `find_implementations` lists a class that gets your interface through a base class from a package, and no longer lists one because a framework base brings a framework interface of the same name.
+- `find_symbol` and `symbol_signature` list a member that one build of a multi-targeted project declares differently as its own row; `symbol_metrics` ranks one row per declaration, so its scanned counts can fall.
+- `describe_api_surface` no longer lists a public type nested in an internal one. `lifecycle_of` lists in `referenced` the types that reference the type, never the users of a same-named member.
+
+### Change impact and call graphs
+
+- `call_graph` and `trace_flow` walk through constructors: `Type.Type` roots or ends at the constructors, an object creation is a call into the constructor, and a call in a field or property initializer reaches the constructors that run it. `call_graph` also lists what the compiler calls for a `using` block, a `foreach` loop and a user-defined operator.
+- `impact_of_change` follows more callers: a property's getter to the code that reads it and its setter to the code that writes it, a dependency property's change callback to the code that sets the property (MAUI's `BindableProperty` included), a static initializer to the code that reads it, and a property or indexer to the code that reaches it through the interface or base it implements. A large cycle closed by one new call no longer lowers the risk word.
+- `evaluate_change_set` with `compile: true` compiles the edited projects and the projects that depend on them before and after the change and reports only the errors the edit introduces; they make the result `block` (`warn` under the advisory policy).
+
+### Dead code
+
+- Static classes are judged; interfaces and `*Extensions` types stay exempt.
+- No longer reported as unused: a type used only through one of its nested types, an outer type holding a nested type a framework creates, a method looked up by reflection with a constant name, a custom marshaler's factory method.
+- Marked instead of silently listed: methods a call on a `dynamic` receiver may reach, internal code of a project that grants its internals to an assembly the solution does not load. Internal methods without any recorded caller are listed apart, as a disclosure rather than a verdict.
+- Source files in a project folder that no loaded build compiles are listed, and a zero `find_usages` or `impact_of_change` answer names them.
+
+### Tests and coverage
+
+- `find_tests_for` and `coverage_gaps` credit a test to the command it actually executes, also through an interface property, and count the calls a `using` block, a `foreach` loop and an operator make.
+- A test that only subscribes a handler to an event the framework raises no longer counts as running the handler; such tests are counted apart and named as the ones to read first. An event subscription (`+=`) no longer counts as test reach in `coverage_gaps`; a handler of an event no test raises is marked `unfollowedRaise`.
+- On an incomplete or unrestored run, `coverage_gaps`, `find_by_complexity_and_coverage` and `assert_absence` lead with the run's alarm, and `assert_absence` never confirms a no-tests claim there.
+
+### Side effects and insights
+
+- `find_by_side_effects`: reading a property inherits its getter's effects and writing it its setter's; a method inherits the effects of indexers and interface members it runs; a call through an interface with several implementations inherits the effects they share. A production call no longer loses its effects because a test fake implements the same interface, and a static constructor that only stores a callback is no longer charged with its effects.
+- `list_insights`: fewer false LINQ-in-loop, missing-cancellation-token and event-subscription-concentration findings; complex-untested lists code with unknown test reach apart from the real gaps; a layer violation whose target type mostly creates or throws exceptions is marked `(throw helper)`, and a side-effect-concentration row of a method whose every effect comes from one callee is marked `(inherits all from ...)`.
+
+### Dependency injection
+
+- `resolve_injection` reads registrations made inside helper methods, also helpers that call each other, chains of any depth, keyed descriptors, `AddHostedService`, `Insert` and conditional descriptors, and the answer no longer depends on the order the helpers are declared in. MEF `[Import]` members are consumers. `effectiveRegistration` names a winner in more cases and none where an unread registration could beat it.
+- A key a caller may pass as `null` counts for both the keyed and the plain resolve (`keyMayBeNull`).
+
+### XAML, WinUI, MAUI, Avalonia and Razor
+
+- **MAUI:** `x:Class`, `x:Name`, `x:DataType` on any element and `BindingContext` redirects are read; `get_diagnostics` checks MAUI pages for missing generated code.
+- **WinUI:** the default XAML namespace resolves, `DataTemplate` is typed by `x:DataType`, and a WinUI project that also gets WPF through a library reads its views as WinUI. Loading a WinUI solution no longer writes compiler output into your project's `obj` folder, and a failed XAML compile no longer leaves duplicate pages behind.
+- **Avalonia:** a binding's own `DataType` types it, views written as `.xaml` are read as Avalonia, and a method bound as a command counts as resolved.
+- **WPF:** bindings to inherited view-model members and attached properties are found in more forms.
+- `find_resource_usages` no longer reports theme dictionary keys, nested overrides, conditional-XAML pairs or Uno platform prefixes as collisions.
+- **Razor:** comments and plain text no longer count as type references; a type in an `@code` method signature does.
+
+### Loading and diagnostics
+
+- The design-time build no longer writes WPF markup output or coverage maps into your project's `obj` and `bin` folders, so your next build does not recompile because of an analysis.
+- A project outside the solution folder is part of the freshness check and the change watcher.
+- The cached design-time build is kept per environment, so using two aicb versions or two .NET installations on one solution no longer rebuilds it each time.
+- A solution file the loader refuses gets an error with file, line, column and a remedy for its kind, instead of the generic advice.
+- `get_diagnostics` names projects whose restore is outdated (`staleRestore`), classic `packages.config` projects with missing packages and the restore that works for them, projects that ask for a C# language version the analysis compiler does not know, and a load that ran with another SDK than the solution's `global.json` asks for. When the requested SDK is not installed, the advice lists the installed ones.
+- A call that joins a load another call already started waits for it like the starter does, instead of giving up after `AICB_MCP_LOAD_WAIT_MS`.
+- A client that cancels `list_insights`, `batch` or `measure` stops the work.
+- Every scoped tool accepts a type's full name as `scope` (`MyApp.Orders.Reader` selects that type and its nested types).
+
+### Smaller and clearer answers
+
+- `batch` fits more answers into its budget and can run `list_skills`; a wrong-typed argument is named in the error.
+- `call_graph`, `trace_flow`, `type_dependency_path` and `usage_report` say in `note` when a number argument was outside its range.
+- Answer texts use ASCII only: three dots instead of the ellipsis character and `>=` instead of the greater-or-equal sign.
+- `review_context` answers faster on many symbols.
+
+### Export (Markdown)
+
+- METHOD_GRAPH and METHOD_USED_BY_GRAPH say what their filter leaves out, empty DEPENDENCIES and METHODS blocks are left out, and type aliases stay stable when reference counts change.
+- A record no longer shows the compiler-generated `IEquatable<Self>`, and a partial type shows the documentation summary of the part that writes it.
+- ENTRY_POINTS lists methods a framework finds by an attribute and middleware entry methods.
+- A XAML file that declares a DTD is included as plain text and its DTD is not processed.
+
+### Desktop app, CLI and agent skills
+
+- The desktop app's template and profile editors say that a running MCP server applies an edit at its next start.
+- `aicb call` shows load progress and can be cancelled while it loads; its help shows how to pass values with spaces under Windows PowerShell 5.1 and how to keep UTF-8 output.
+- `aicb skills sync`, `aicb init` and `install_agent_hooks` no longer write into the user's home `.claude` folder when a project reaches it through a link.
+- The aicb-smoke-test skill 2.2 merges its callers check into the fan-in check, whose count now treats a type that a documentation comment names as a direct user, as `impact_of_change` does; the other skills keep instructions that need no tool when a profile does not serve one.
+
 ## 0.5.530.1 (2026-11-20) - More complete answers on multi-targeted and generated code, qualified type names in more tools, smaller answers, and agent skills that follow each client's own server entry
 
 **Who is affected.** Everyone on the MCP server: reconnect your client once, because the descriptions of many tools changed, among them `find_usages`, `impact_of_change`, `find_tests_for`, `find_symbol`, `find_implementations`, `find_dead_code`, `explain_symbol`, `get_context`, `call_graph`, `list_insights`, `init_solution_config` and `server_info`. No tool was added or removed, and no tool parameter was added, removed or renamed. Projects that installed the aicb symbol guard or the skill-sync hook: run `aicb init --force` once to take the new scripts (see "Agent skills and hooks").

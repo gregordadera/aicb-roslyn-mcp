@@ -54,10 +54,13 @@ kind of confident wrong answer this whole product exists to avoid.
 **1. Coverage - the adoption question.** `poolCoverage` gives `poolSize`, `poolToolsFired` and
 `poolToolsNeverCalled`. This is the finding most reports miss: a pool of 54 with 27 fired means
 half the offered surface went untouched. Cross the never-called list against what the work
-actually involved, and name the two or three that *would have fitted* - a markup question answered
-by grep while `find_binding_usages` sat unused, a "who creates this?" answered by reading files
-while `instantiation_sites` was one call away. Everything else on that list is noise: most tools
-are irrelevant to most tasks, and saying so is part of an honest report.
+actually involved, and name the two or three that *would have fitted*. Everything else on that
+list is noise: most tools are irrelevant to most tasks, and saying so is part of an honest report.
+
+- A tool that would have fitted: a markup question answered by grep while `find_binding_usages`
+  sat unused.
+- A tool that would have fitted: a "who creates this?" answered by reading files while
+  `instantiation_sites` was one call away.
 
 **2. Errors - and which kind.** `errorRatePct` alone means little; `errorClasses` is the histogram
 that gives it meaning.

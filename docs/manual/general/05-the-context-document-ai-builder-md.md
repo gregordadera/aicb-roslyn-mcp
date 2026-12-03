@@ -214,7 +214,7 @@ Flows:
 </METHOD_USED_BY_GRAPH>
 ```
 
-`ENTRY_POINTS` lists the entry methods with their parameter list. `ENTRY_POINT_FLOW` adds the direct first hop for each of them, in the form `Caller(params) -> Callee(param types)`. `METHOD_GRAPH` and `METHOD_USED_BY_GRAPH` list complete call edges; the method graph mode configured on the active detail preset decides how much of the signature each side carries. A constructor call is an edge like any other: `new OrderService(repo)` appears as `OrderService.OrderService(IRepository)`. A constructor of an external type is not listed, and a non-public constructor is filtered like a non-public method. Outside its `Full` mode, calls within one type are omitted - the graph shows calls *between* types, so a chain that delegates internally first appears without that hop. `ENTRY_POINT_FLOW` deliberately keeps those first-hop edges.
+`ENTRY_POINTS` lists the entry methods with their parameter list, including methods a framework finds by an attribute and middleware entry methods (`Invoke` / `InvokeAsync`, `IHttpModule.Init`). `ENTRY_POINT_FLOW` adds the direct first hop for each of them, in the form `Caller(params) -> Callee(param types)`. `METHOD_GRAPH` and `METHOD_USED_BY_GRAPH` list complete call edges; the method graph mode configured on the active detail preset decides how much of the signature each side carries. A constructor call is an edge like any other: `new OrderService(repo)` appears as `OrderService.OrderService(IRepository)`. A constructor of an external type is not listed, and a non-public constructor is filtered like a non-public method. Outside its `Full` mode, calls within one type are omitted - the graph shows calls *between* types, so a chain that delegates internally first appears without that hop. `ENTRY_POINT_FLOW` deliberately keeps those first-hop edges. What the filter of `METHOD_GRAPH` and `METHOD_USED_BY_GRAPH` leaves out is stated in the document: in a line of `SPEC`, or in a leading `Filter:` line where no `SPEC` is rendered. Types whose methods are rendered only as source are named in a `Not drawn:` line of `METHOD_GRAPH`.
 
 An empty graph is rendered as a single `- none` line, so you can always tell "the section was rendered and is empty" from "the section is not in the document".
 
@@ -254,7 +254,7 @@ Methods: 4
 `BUILD_AND_UI_FILES` brings the build and UI files of the analyzed code into the document. It is always on and relevance-filtered:
 
 - The `.csproj` of every included project is always written.
-- A `.xaml` file is written only when it is tied to the included code slice - either its code-behind type is part of the document, or an included type references or binds it.
+- A `.xaml` file is written only when it is tied to the included code slice - either its code-behind type is part of the document, or an included type references or binds it. A `.xaml` file that declares a DTD is included as plain text; its DTD is not processed.
 
 Each file becomes a `FILE` block whose attributes name the relative path, the file type and both sizes, followed by the file content:
 
@@ -383,7 +383,7 @@ A compact `SEMANTICS` block (see "Method compression modes") writes the values a
 
 ### SUMMARY and AI_TAGS
 
-`SUMMARY` reproduces the XML documentation summary of the type or method. A single-line summary is written as one bold line; a multi-line summary becomes a heading followed by a fenced block, so the original formatting survives.
+`SUMMARY` reproduces the XML documentation summary of the type or method; for a partial type it is the summary of the part that writes one. A single-line summary is written as one bold line; a multi-line summary becomes a heading followed by a fenced block, so the original formatting survives.
 
 `AI_TAGS` contains the annotations a developer attached to the element - the explicit semantic metadata that takes precedence over heuristic inference. Types can carry `Role`, `Layer`, `Context`, `Domain`, `Priority`, `Complexity`, `SideEffects`, `Stability`, `Responsibility`, `Pattern`, `DependencyType`, `Determinism`, `DataAccess`, `Interaction`, `Validation` and `ErrorHandling`; methods carry `Role`, `Layer`, `Context`, `Domain`, `Priority`, `Complexity`, `SideEffects` and `Stability`. Only the fields that are set are written, and the block is omitted entirely when nothing is annotated.
 
@@ -445,7 +445,7 @@ The referenced type's `USED_BY` names the declaring type in turn.
 
 **What code couples a type.** Besides the member types above, a type depends on the types its code uses - in methods, and in the same way in constructors, field initializers, property accessors, operators, finalizers and base-constructor arguments. Reading or writing a property, field, indexer or event couples the type to the member's declaring type and to the member's type, as calling a method does, and the types in an operator's or conversion's signature count as well. A solution type that shares its name with a library type (for example its own `Action` or `Guid`) is not credited with the users of the library type; the users' coupling to the library type still counts in their `Ce`.
 
-Note: `DEPENDENCIES` and `METHODS` are written for classes and interfaces even when they end up empty; the other sub-blocks are omitted when they have no content.
+Note: like the other sub-blocks, `DEPENDENCIES` and `METHODS` are omitted when they have no content. A record does not show the compiler-generated `IEquatable<Self>` in `TYPE_INFO`, `STRUCTURE` or `DEPENDENCIES`, and it does not count toward coupling.
 
 ### METHODS
 
@@ -516,7 +516,7 @@ The alias rules are strict, and reading them correctly matters:
 - `PATH_LEGEND` itself prints the mapping; it does not substitute.
 - `ROLE_GRAPH` looks like the other graph sections but carries no type names: its edges connect roles (`Service -> Interface`), so it never uses the mapping.
 
-Aliases are derived from the type name's capital letters. Names longer than twelve characters get an alias from their initials; a collision gets a numeric suffix, so two types with the same initials become `CA` and `CA2`. All remaining types are added alphabetically in a second pass, using their initials or, when there are too few, the first two characters of the name. Two rules keep the table unambiguous:
+Aliases are derived from the type name's capital letters. Names longer than twelve characters get an alias from their initials; a collision gets a numeric suffix, so two types with the same initials become `CA` and `CA2`. All remaining types are added alphabetically in a second pass, using their initials or, when there are too few, the first two characters of the name. The aliases are chosen by name, so a type keeps its alias when reference counts change. Two rules keep the table unambiguous:
 
 - A name shorter than two characters never gets an alias. The only alias it could carry is itself, which compresses nothing while still claiming that a bare letter refers to that type.
 - Names of twelve characters or fewer are reserved first, so a longer type's alias cannot shadow them. They can still receive their own alias in the second pass (initials, or the first two characters).
@@ -767,10 +767,6 @@ Path: src/Hello.cs
 <STRUCTURE>
 Access: public
 </STRUCTURE>
-<DEPENDENCIES>
-</DEPENDENCIES>
-<METHODS>
-</METHODS>
 </CLASS>
 </FILE>
 </PROJECT>

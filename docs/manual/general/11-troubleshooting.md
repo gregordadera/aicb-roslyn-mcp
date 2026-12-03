@@ -51,7 +51,7 @@ Note: a self-contained installation removes the dependency on the .NET **runtime
 error: MSBuild registration failed on <platform>: <reason>. aicb runs on .NET <N> here and cannot use a .NET SDK that is newer than that. Install the .NET <N> SDK and check that 'dotnet --list-sdks' lists it. The .NET tool can instead run on the newest installed .NET: set DOTNET_ROLL_FORWARD=LatestMajor, and DOTNET_ROLL_FORWARD_TO_PRERELEASE=1 as well if that .NET is a preview. On Windows a global.json next to the .sln can help disambiguate SDK versions.
 ```
 
-The CLI uses only the first of the four routes, so on Windows the message points at the SDK rather than at Visual Studio.
+The CLI uses only the first of the four routes, so on Windows the message points at the SDK rather than at Visual Studio. Before it gives up, it looks for an SDK the running .NET can load in the other .NET installations it finds - the usual cause being a `DOTNET_ROOT` that holds only newer SDKs - and uses the newest one; `aicb mcp` then prints an `info:` line that names it on standard error, `aicb serve` in its log file. When that fails too, an `analyze_solution` failure says that the cause is this process's MSBuild registration, not the solution.
 
 `aicb mcp` and `aicb call` do **not** stop. `aicb mcp` starts with this warning on stderr:
 
@@ -286,7 +286,7 @@ dotnet build
 
 Note: a freshly cloned repository is the most common case. If the solution cannot be built on your machine (a missing targeting pack, for example), the alarm stays - and the answers stay marked as incomplete, which is exactly what the marking is for. A missing targeting pack is named as such in the project's `cause` in `incompleteProjects`, with the remedy: `dotnet restore`, then `refresh_session(force: true)`. A project the solution itself never builds needs the restore of its own project file; its `cause` names the exact `dotnet restore "<project file>"` command.
 
-Note: a solution that defines no `Any CPU` platform can stay incomplete after a build for another reason: the design-time build ran at a platform the build did not write. `get_diagnostics` names the platform used in its `designTimeBuildPlatform` field; set `designTimeBuildPlatform` in the solution's `.aicb.json` to the platform you build at, then call `refresh_session(force: true)` (see "The build platform").
+Note: a solution that defines no `Any CPU` platform can stay incomplete after a build for another reason: the design-time build ran at a platform the build did not write. `get_diagnostics` names the platform used in its `designTimeBuildPlatform` field; set `designTimeBuildPlatform` in the solution's `.aicb.json` to the platform you build at, then call `refresh_session` (the edit makes the session stale, so no `force` is needed; see "The build platform").
 
 Note: two further causes leave errors about names that do not exist, and `get_diagnostics` names both:
 
@@ -296,6 +296,8 @@ Note: two further causes leave errors about names that do not exist, and `get_di
 Further error clusters `get_diagnostics` explains in their own blocks: errors that come only from projects the solution's default build configuration never builds (`notBuiltBySolution` on the items, `projectsNotBuiltBySolution` with the counts, so you can compare with what `dotnet build` of the solution reports), F# or Visual Basic and C++ project references that were never built (`unloadedProjectReferences`, with the build command), a `.resx` file without its generated class (`resourcesWithoutGeneratedClass`), a project that uses a C# version newer than the analyzer's compiler (`languageVersionGap`), and referenced projects that compiled empty (`referencedProjectsWithoutCode`).
 
 Note: a load refused because a `global.json` pins an SDK that is not installed names the pin, the installed SDKs of the dotnet the build uses, and the `rollForward` value that would admit one.
+
+Note: a run can also be complete and still short, because a project was never restored or was restored for an older state. The session object (in `analyze_solution`, `refresh_session` and every answer that carries it) names projects without restore output under `unrestoredRun`, with what that costs the answers and the repair. `get_diagnostics` names projects whose restore is outdated (`staleRestore`: the restore output holds another package version than the project file declares, which explains errors a build that restores first would not show), classic `packages.config` projects with missing packages together with the restore that works for them, projects that ask for a C# language version the analysis compiler does not know (`unknownLanguageVersions`), and a load that ran with another SDK than the solution's `global.json` asks for (`otherToolchain`).
 
 ### What `incompleteProjects` means for a number
 
@@ -344,7 +346,7 @@ When a session initializes itself from a `.sln` path, the same message reads `Ga
 
 **What to do.** Wait - do not retry, because a retry queues behind the same operation again. For very large solutions, analyze a solution filter (`.slnf`) instead of the whole solution.
 
-Note: the wait can be changed for the MCP server with the environment variable `AICB_MCP_LOAD_WAIT_MS` (milliseconds). The desktop application and the CLI wait without a limit.
+Note: the wait can be changed for the MCP server with the environment variable `AICB_MCP_LOAD_WAIT_MS` (milliseconds). The desktop application and the CLI wait without a limit. A tool call that initializes its session from a solution path and meets a load of that solution already running does not give up: it joins that load and waits like the call that started it. The bound still applies to `analyze_solution` and to a wait while no load runs.
 
 ## 11.3 LLM and network errors
 
@@ -440,7 +442,7 @@ Each message also tells you what state the settings file is in afterwards - whet
 
 **Symptom.** An analysis that normally reuses a stored snapshot runs fully instead, without an error.
 
-**Cause.** The stored snapshot no longer matches the running build - the persisted format or the identity of the analysis engine changed (typically after an update) - or the file-set hash could not be computed reliably. The application discards the snapshot and analyzes fully rather than risk loading an incompatible one.
+**Cause.** The stored snapshot no longer matches the running build - the persisted format or the identity of the analysis engine changed (typically after an update) - the solution's `.aicb.json` changed since the snapshot was written, or the file-set hash could not be computed reliably. The application discards the snapshot and analyzes fully rather than risk loading an incompatible one.
 
 **What to do.** Nothing; the full analysis is the correct reaction. The only thing worth knowing is why an analysis takes longer once after an update.
 
@@ -500,7 +502,7 @@ For any other error the message is `The note could not be written: <message>`.
 | `aicb.log` | `%APPDATA%\AIContextBuilder\aicb.log` (desktop application only) | Warnings and errors of the desktop application; rotates at 1 MiB, with `aicb.log.1` to `aicb.log.3` as archives; the file can be copied while the application runs |
 | `load-perf.log` | `%APPDATA%\AIContextBuilder\load-perf.log` (desktop application only) | Solution-load phase timings, no errors; enabled with `Settings > General` → `Record solution-load performance timings`; does not rotate |
 | `app-settings.json` | `%APPDATA%\AIContextBuilder\app-settings.json` | Storage paths and the recent lists |
-| `server_info` | MCP tool, or `aicb call server_info` | Version, build commit, config-database schema version, and drift between binary, config database and the analyzed repository |
+| `server_info` | MCP tool, or `aicb call server_info` | Version, build commit, config-database schema version, drift between binary, config database and the analyzed repository, every held session with the session limits and the process memory, and on a shared connection the shared server |
 | Staleness remark | attached automatically to affected MCP answers | whether the answer came from a graph older than the files on disk; see "Sessions and staleness" in the MCP manual |
 | `THIS ANALYSIS RUN WAS INCOMPLETE` | attached automatically to affected MCP answers | how many projects could not resolve their references (see "The solution was never built") |
 | `get_diagnostics` | MCP tool | Compiler errors and warnings in seconds instead of a full `dotnet build` |
@@ -519,7 +521,7 @@ For any other error the message is `The note could not be written: <message>`.
 | `5` | MSBuild not found |
 | `6` | Quality gate failed (`analyze --fail-on`; the document is still produced) |
 
-The CLI and the MCP server write no log file of their own; their channel is stderr.
+The CLI and the MCP server write no log file of their own; their channel is stderr. The shared server (`aicb serve`) is the exception: its output goes to a log file, whose path `aicb serve --status` prints while the server runs.
 
 Environment variables for the MCP server process (invalid or non-positive values fall back to the built-in default):
 
@@ -532,6 +534,7 @@ Environment variables for the MCP server process (invalid or non-positive values
 | `AICB_MCP_STALENESS_WINDOW_MS` | Throttle window of the staleness check |
 | `AICB_MCP_LOAD_WAIT_MS` | How long a tool call waits at the load gate (see "Two analyses of the same solution at the same time") |
 | `AICB_MCP_ERROR_TEXT=off` | Do not write the free text of an error message into the usage record; only the exception type is kept |
+| `AICB_SHARED=1` | Use the shared server, as `aicb mcp --shared` does (see "`aicb serve`") |
 
 ### Which version am I running?
 

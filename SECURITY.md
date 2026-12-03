@@ -35,12 +35,22 @@ analyzing a solution actually execute?**
   `apply_solution_config` writes a `<Solution>.aicb.json` sidecar next to the `.sln`,
   `install_agent_hooks` installs the symbol guard (and, for Claude Code, a
   SessionStart hook that keeps the aicb skill files in step) into your agent
-  harness's configuration on request, and `export_markdown` writes the file you
-  point `outputPath` at. The server itself writes one kind of file without a tool
-  call asking for it: after its first session it rewrites the aicb skill files of
-  the project it was started in, and only files that carry the aicb marker - it
-  creates and deletes none, and a switch in the main settings (automatic skill
-  sync) turns it off. **The desktop app is the deliberate exception:** its Details tab
+  harness's configuration on request, `export_markdown` writes the file you
+  point `outputPath` at, and the opt-in `export_model` writes the model file you point
+  `outputPath` at and replaces only an empty file or a model it wrote before. The
+  opt-in shared server (`aicb serve`, `aicb mcp --shared`) listens on a local channel
+  only the current user can open (a named pipe on Windows, a socket in its folder
+  elsewhere); it opens no network port.
+  Without a tool call asking for it, the server writes: the design-time build cache
+  under `AIContextBuilder` in the user's local application data; with `keepFresh: true`,
+  the model file of an earlier `export_model` call after later edits; with
+  `AICB_FOOTPRINT_DIR` set, one line per tool call that names a symbol (the tool, the
+  solution and the symbols asked) to its own file in that folder; for the shared server,
+  its registration, lock and log files under `AIContextBuilder/shared` in the user's
+  local application data (Windows: `%LOCALAPPDATA%\AIContextBuilder\shared`); and,
+  after its first session, the aicb skill files of the project it was started in -
+  only files that carry the aicb marker; it creates and deletes none, and a switch in
+  the main settings (automatic skill sync) turns that off. **The desktop app is the deliberate exception:** its Details tab
   is an editor, and a file you change there is written back when you press Save.
 - **It does not run your solution's third-party Roslyn analyzers unless you ask
   for one kind of them.** `get_diagnostics` returns **compiler** diagnostics only:
@@ -76,11 +86,11 @@ logic described below.
 
 ### What `aicb` starts as a process
 
-`aicb` itself starts exactly three external programs, each with a fixed command line:
+`aicb` itself starts these programs, each with a fixed command line:
 
-- **`vswhere.exe`** at startup, to find an MSBuild the locator does not know.
-  Its argument line is a compile-time constant; nothing from your solution
-  enters it.
+- **`aicb serve`** (its own executable), only when `aicb mcp --shared` finds no
+  shared server running. Its arguments are fixed; nothing from your solution
+  enters them.
 - **`apicompat`**, only through the opt-in `compare_public_api` tool (not in the
   default pool). It takes **you**-supplied assembly paths - never paths derived
   from the analyzed solution - and compares assembly *metadata* rather than
@@ -95,13 +105,15 @@ logic described below.
   separate argument after `--`, so it cannot become a flag.
 
 What makes the set safe is not the choice of programs but how they are invoked:
-all three build their command lines through `ProcessStartInfo.ArgumentList` or a
+all of them build their command lines through `ProcessStartInfo.ArgumentList` or a
 constant, never through a shell, and never by concatenating a string. No file
 name, namespace or symbol in your solution can therefore become an argument, a
 flag, or a second command.
 
-Scope note: this is the `aicb` CLI and MCP server. The WPF application ships
-three further launch sites (opening the license file, the sponsor link, and Explorer
+Scope note: this is the `aicb` CLI and MCP server. The desktop app also runs
+**`vswhere.exe`** at startup, to find an MSBuild the locator does not know; its
+argument line is a compile-time constant, and nothing from your solution enters
+it. The WPF application ships three further launch sites (opening the license file, the sponsor link, and Explorer
 on a selected solution) - user-initiated shell opens, outside this threat model.
 
 ### The one caveat you must know

@@ -94,7 +94,7 @@ Note: The public repository carries the documentation, the license and the relea
 | **Administrator rights** | the installer | it installs under `Program Files` and maintains the machine-wide `PATH` |
 | none | the ZIP | unpack and run |
 
-Both Windows forms are self-contained: they carry their own .NET runtime, so no .NET installation is required to start them. This does not remove the MSBuild requirement. Opening a solution runs MSBuild's design-time build, exactly as Visual Studio or `dotnet build` does.
+Both Windows forms are self-contained: they carry their own .NET runtime, so no .NET installation is required to start them. This does not remove the MSBuild requirement. Opening a solution runs MSBuild's design-time build, exactly as Visual Studio or `dotnet build` does. None of the three forms carries a copy of MSBuild of its own: the MSBuild AICB uses always comes from an installation on the machine (see "MSBuild registration").
 
 Note: If MSBuild cannot be found, `aicb analyze` exits with code 5. The MCP server (`aicb mcp`) and `aicb call` print a warning and start anyway, because their session-less tools keep working. The desktop app checks for MSBuild before anything else, shows `MSBuild not found` and exits.
 
@@ -264,7 +264,7 @@ Only two functions delete recorded data in bulk, and both are in the desktop app
 
 The desktop app also offers narrower delete actions for individual sessions, snapshots, MCP-usage notes or imported usage snapshots, and user-created master-data entries.
 
-There is no global "delete all my data" button. No CLI verb deletes recorded data; the eight verbs are `init`, `skills`, `analyze`, `export`, `import`, `list`, `mcp` and `call`. (`aicb skills sync` and `aicb init` remove one kind of file: an aicb-written skill file that nobody edited and that holds no notes of yours, when the served tools no longer include one the skill requires.) The MCP tool `usage_report` is read-only. If you use only the CLI or the MCP server, the only in-product way to remove the usage records is to delete the database file, which also carries every session, snapshot and profile.
+There is no global "delete all my data" button. No CLI verb deletes recorded data; the nine verbs are `init`, `skills`, `analyze`, `export`, `import`, `list`, `mcp`, `serve` and `call`. (`aicb skills sync` and `aicb init` remove one kind of file: an aicb-written skill file that nobody edited and that holds no notes of yours, when the served tools no longer include one the skill requires.) The MCP tool `usage_report` is read-only. If you use only the CLI or the MCP server, the only in-product way to remove the usage records is to delete the database file, which also carries every session, snapshot and profile.
 
 ### The complete removal list
 
@@ -289,6 +289,8 @@ To remove everything AIContextBuilder has written on a machine:
    - OpenCode: `.opencode/plugins/aicb-symbol-guard.ts`, `.opencode/plugins/guard-wiring.mjs`, `.opencode/plugins/aicb-symbol-guard.mjs` and the aicb entry in `opencode.json`.
 6. **Files you exported yourself** - context documents written with `aicb analyze`, `aicb export` or `export_markdown`, usage reports as JSON, session exports, run templates and constellations.
 7. **`%TEMP%\acb-*`** - temporary working folders. They are removed when the command that created them ends; after a crash one may remain.
+8. **`%LOCALAPPDATA%\AIContextBuilder\`** - the design-time build cache and, if you used `aicb serve`, the shared server's files (`shared\`, with its log). Stop a running shared server first (`aicb serve --stop`).
+9. **A footprint folder you set with `AICB_FOOTPRINT_DIR`** - the footprint files written there.
 
 Note: On Linux and macOS the `%APPDATA%` token resolves to the platform's application-data folder rather than to a Windows path.
 
@@ -296,7 +298,7 @@ Note: On Linux and macOS the `%APPDATA%` token resolves to the platform's applic
 
 - `aicb.log` - warnings and errors from the desktop app only, with timestamp, level, category and message. It rotates at 1 MiB and keeps three archives (`aicb.log.1` to `aicb.log.3`); it can be copied while the app is running. The CLI and the MCP server do not write it.
 - `load-perf.log` - solution-load phase timings from the desktop app only: phase names, milliseconds and a context label. It does not rotate and grows with every solution load. You can switch it off in `Settings > General` with `Record solution-load performance timings`.
-- The CLI and the MCP server write no log file; their diagnostics go to standard error.
+- The CLI and the MCP server write no log file; their diagnostics go to standard error. The one exception is the shared server (`aicb serve`), which runs in the background and writes its output to a log file under `%LOCALAPPDATA%\AIContextBuilder\shared` instead.
 
 Note: The MCP server records one row per tool call in the local database: timestamp, tool name, success, duration, client name and version, and a truncated error text. Nothing is transmitted; the rows stay on your machine and are what the `MCP Usage` page shows and its `Clear` button deletes. With `Record MCP tool usage` switched off (`Settings > General`, section `MCP Server`), no row is written.
 

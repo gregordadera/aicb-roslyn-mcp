@@ -11,18 +11,18 @@ A tool is reachable through up to four different doors. A tool that works throug
 | Path | What it is | What it reaches |
 |---|---|---|
 | 1 · `tools/call` | The normal MCP path a connected client uses. | Exactly the tools of the **active tool pool**. A name outside the pool is refused even though it is registered. |
-| 2 · `batch` / `measure` | The read-only dispatch registry behind the two meta-tools. | The **48 dispatchable tools** (see below). |
-| 3 · `aicb call <tool>` | A one-shot invocation from the command line, **without a running server**. | **All 82 tools**, reading and writing alike - this verb has no curation. |
+| 2 · `batch` / `measure` | The read-only dispatch registry behind the two meta-tools. | The **49 dispatchable tools** (see below). |
+| 3 · `aicb call <tool>` | A one-shot invocation from the command line, **without a running server**. | **All 84 tools**, reading and writing alike - this verb has no curation. |
 | 4 · `tools/list` | The parameter surface your client is shown. | The same set as path 1: listing and callability are read from one and the same live source, so they cannot disagree. |
 
 How many tools each path reaches, depending on how the server was started:
 
 | Path | Shipped default | Under "Full Select" | With `AICB_MCP_TOOLS=all` |
 |---|---|---|---|
-| 1 · `tools/call` | **54** | 72 | 82 |
-| 2 · `batch` / `measure` | **33** (48 registry entries minus the 15 outside the default pool) | 48 | 48 |
-| 3 · `aicb call` | **82** - no curation at all | 82 | 82 |
-| 4 · `tools/list` | **54** | 72 | 82 |
+| 1 · `tools/call` | **54** | 72 | 84 |
+| 2 · `batch` / `measure` | **34** (49 registry entries minus the 15 outside the default pool) | 49 | 49 |
+| 3 · `aicb call` | **84** - no curation at all | 84 | 84 |
+| 4 · `tools/list` | **54** | 72 | 84 |
 
 Two properties of this table are easy to misread:
 
@@ -56,7 +56,8 @@ Rules and limits:
 - **Maximum 16 sub-queries.** Exceeding the limit fails the **whole** batch with an actionable message rather than silently truncating - a silent cap would read as "all of them ran". Split a larger set into several calls. An empty `queries` array is rejected as well.
 - **Sub-queries run sequentially**, in the order you list them.
 - **A wrong `sessionId` fails the call once, up front** - not once per sub-query. This is also the only self-initialization point: a `.sln` path you pass is analyzed exactly once for all sub-queries.
-- **Each sub-query is isolated.** One that fails reports `ok: false` plus its error while the others still answer normally. A cancelled call aborts as a whole.
+- **Each sub-query is isolated.** One that fails reports `ok: false` plus its error while the others still answer normally. A cancelled call aborts as a whole, and the server stops the work.
+- **A wrong-typed argument is named.** A value of the wrong type (for example the string `"false"` for a boolean) fails that sub-query with an error that names the argument and says that a retry fails the same way; it is never silently replaced by the default.
 - **The active pool governs the proxy path too.** A read-only tool that your active profile does not expose is refused per entry, with its own message - exactly as a direct call would be.
 
 The response has the shape `{ results: [ {tool, ok, result | error | omitted} ], count, okCount, omittedCount }`, where `omittedCount` appears only when some answer was omitted:
@@ -68,9 +69,10 @@ The response has the shape `{ results: [ {tool, ok, result | error | omitted} ],
 | `result` | The answer. A JSON-returning tool's answer is nested as a JSON object (not an escaped string); a Markdown-returning tool's answer (for example `get_context` or `explain_symbol`) arrives as a string. |
 | `error` | The failure message when `ok` is `false`. |
 | `omitted` | The reason an answer was left out of the response budget, with `ok` `false`. It is not a failure. |
+| `summary` | On an omitted JSON answer, where the budget has room left: its counts (for example `count`, `totalFound`). |
 | `note` | An optional disclosure, omitted when there is nothing to disclose (see "Silently dropped arguments"). |
 
-**Response budget: 9,000 tokens.** A batch whose answers fit the total is returned untouched. Otherwise the small answers come back whole first, and the large answers share what is left. A slice tool (`get_context`, `explain_symbol`, `pack_for_task`) whose share reaches its floor of 8,000 tokens is rendered smaller to fit, and the note says so; a share below that floor, or the answer of any other large tool, is not cut. Such an answer is omitted: it carries `omitted` instead of `error`, `ok` is `false`, and the response counts the omitted answers in `omittedCount`. An omission means the query ran and its answer was left out to keep the batch inline, not that it failed - call that tool directly to get the answer; the omission quotes the size that direct call would return. A note that several answers repeat (the run-wide note about unresolved projects, for example) is sent in full once and referred to in the later answers, so more answers fit the budget. The budget trims only the **answer**; the work was already done. `measure` has no such budget, because it has nothing large to return.
+**Response budget: 9,000 tokens.** A batch whose answers fit the total is returned untouched. Otherwise the small answers come back whole first, and the large answers share what is left. A slice tool (`get_context`, `explain_symbol`, `pack_for_task`) whose share reaches its floor of 8,000 tokens is rendered smaller to fit, and the note says so; a share below that floor, or the answer of any other large tool, is not cut. Such an answer is omitted: it carries `omitted` instead of `error`, `ok` is `false`, and the response counts the omitted answers in `omittedCount`. An omission means the query ran and its answer was left out to keep the batch inline, not that it failed - call that tool directly to get the answer; the omission quotes the size that direct call would return. Where the budget has room left, an omitted JSON answer keeps its counts under `summary` (for example `count` and `totalFound`), so the batch still tells you how large the omitted result is. A note that several answers repeat (the run-wide note about unresolved projects, for example) is sent in full once and referred to in the later answers, so more answers fit the budget. The budget trims only the **answer**; the work was already done. `measure` has no such budget, because it has nothing large to return.
 
 **Identifying a sub-query in an error or omission.** Because several sub-queries may name the same tool, failure and omission messages carry an echo of the sub-query's identifying arguments (`symbol=OrderService`, the first three scalar arguments) - inside the message text, not as a field of its own.
 
@@ -85,13 +87,13 @@ The response has the shape `{ results: [ {tool, ok, result | error | omitted} ],
 | 3 | **Recursion** - the meta-tools themselves. | `batch`, `measure` |
 | 4 | It is **read-only but a poor batch member**: a heavyweight walk, renderer or multi-file payload whose answer would routinely exceed the response budget and be dropped after the work was paid for. | `evaluate_change_set`, `init_solution_config`, `prepare_task`, `review_context` |
 
-Note: the names in each bracket are **examples, not the whole group**, and the message shows only those your active profile serves. A tool's absence from those lists does not mean it writes anything - it only means the reason does not name it. The message itself says so. In particular, a number of non-dispatchable tools must be called directly (for example `docs`, `list_skills`, `server_info`, `list_mcp_profiles`, `usage_report`, `solution_config_status`, `check_solution_config_drift`). The last two are observational in purpose: they only read the configuration. They never insert a solution row in the configuration database, although they upgrade an older database's schema when they open it.
+Note: the names in each bracket are **examples, not the whole group**, and the message shows only those your active profile serves. A tool's absence from those lists does not mean it writes anything - it only means the reason does not name it. The message itself says so. In particular, a number of non-dispatchable tools must be called directly (for example `docs`, `server_info`, `list_mcp_profiles`, `usage_report`, `solution_config_status`, `check_solution_config_drift`). A refused tool that takes no session at all (`docs`, `server_info`, `list_mcp_profiles`, `usage_report`) gets none of the four reasons; its refusal says instead that it takes no session, is not entered in the dispatch, and should be called directly. The last two are observational in purpose: they only read the configuration. They never insert a solution row in the configuration database, although they upgrade an older database's schema when they open it.
 
 Every tool name the refusal carries besides the refused one - the example brackets and the final `Available:` line - is one your active profile serves, so the message never points at a tool you could not call. A read-only tool that the server registers but your profile withholds gets its own short refusal instead, without a list.
 
 A sub-query naming a tool the server does not register at all gets a different opening sentence - "is not a tool this server registers at all - check the spelling first" - so a typo and a real tool at the dispatch boundary are distinguishable. An empty tool name is reported as a malformed query object, not as a bad tool name.
 
-### The 48 dispatchable tools
+### The 49 dispatchable tools
 
 These are the tools `batch` and `measure` can dispatch (alphabetical, as the refusal message prints them):
 
@@ -106,11 +108,11 @@ find_implementations · find_overrides · find_production_dead · find_resource_
 find_structural_twins · find_symbol · find_tests_for · find_unresolved_bindings ·
 find_usages · get_context · get_diagnostics · get_insight · get_type_hierarchy ·
 impact_of_change · instantiation_sites · lifecycle_of · list_insight_producers ·
-list_insights · pack_for_task · resolve_injection · solution_metrics · symbol_metrics ·
-symbol_signature · trace_flow · type_dependency_path
+list_insights · list_skills · pack_for_task · resolve_injection · solution_metrics ·
+symbol_metrics · symbol_signature · trace_flow · type_dependency_path
 ```
 
-Fifteen of them (`check_doc_drift`, `check_pattern_drift`, `confidence_map`, `find_by_code_traits`, `find_by_complexity_and_coverage`, `find_by_concurrency_risk`, `find_by_resource_leak`, `find_by_returns_semantic`, `find_god_objects`, `find_production_dead`, `find_structural_twins`, `lifecycle_of`, `list_insight_producers`, `trace_flow`, `type_dependency_path`) are outside the shipped default pool: they dispatch under "Full Select", `AICB_MCP_TOOLS=all`, or a profile that exposes them, and are refused per item otherwise. The other 34 registered tools are not dispatchable at all - call them directly.
+Fifteen of them (`check_doc_drift`, `check_pattern_drift`, `confidence_map`, `find_by_code_traits`, `find_by_complexity_and_coverage`, `find_by_concurrency_risk`, `find_by_resource_leak`, `find_by_returns_semantic`, `find_god_objects`, `find_production_dead`, `find_structural_twins`, `lifecycle_of`, `list_insight_producers`, `trace_flow`, `type_dependency_path`) are outside the shipped default pool: they dispatch under "Full Select", `AICB_MCP_TOOLS=all`, or a profile that exposes them, and are refused per item otherwise. `list_skills` and `list_insight_producers` take no session: as sub-queries they run and ignore the shared session. The other 35 registered tools are not dispatchable at all - call them directly.
 
 ### Counting sub-queries
 
@@ -129,7 +131,7 @@ The tally is reported by `usage_report` under `subQueries` (uncapped, sorted by 
 
 `measure` answers "how big **would** this answer be" - the exact token count, without returning the answer. Use it to decide before you pull: whether a call is worth making, which `budget` to pass to a slice tool (`get_context`, `explain_symbol`, `pack_for_task`), or whether to narrow `scope` first.
 
-`measure` takes the **same parameters as `batch`** (`sessionId`, `queries`, maximum 16) and dispatches through the same read-only registry, so it accepts exactly the 48 tools above and refuses the same tools for the same four reasons.
+`measure` takes the **same parameters as `batch`** (`sessionId`, `queries`, maximum 16) and dispatches through the same read-only registry, so it accepts exactly the 49 tools above and refuses the same tools with the same refusals.
 
 The response is `{ measurements: [...], count, okCount, totalTokens }`. Per entry:
 
@@ -172,14 +174,15 @@ Examples:
 aicb call server_info
 aicb call find_usages --sln C:/repo/App.sln --arg symbol=OrderService
 aicb call find_implementations --sln C:/repo/App.sln --arg symbol=IInsightsService
+aicb call export_model --sln C:/repo/App.sln --arg outputPath=C:/out/App.model.json
 aicb call batch --sln C:/repo/App.sln --arg queries='[{"tool":"find_usages","args":{"symbol":"OrderService"}},{"tool":"get_type_hierarchy","args":{"typeName":"OrderService"}}]'
 ```
 
 **How an argument is resolved.** In this order: an explicit `--arg name=value`; the accepted alias spelling of that tool (see below; the real name always wins); for `sessionId` and `solutionPath` only, the value of `--sln`; the parameter's default; otherwise an error of the form `missing required argument '<name>': pass --arg <name>=<value>` (plus `(or --sln <path>)` for a session parameter). A `--arg` token without `=` is a user error.
 
-**How a value is converted.** `string`, `bool`, `int`, `long`, `double`, `enum` (case-insensitive) and `string[]` (a JSON array or a comma-separated list) are read directly. Any other type is deserialized from JSON with the same options as `tools/call`, which is how a complex argument such as `batch`'s `queries` can be passed as `--arg queries='[...]'`. Windows PowerShell 5.1 strips the double quotes from a native program's arguments, so such a value arrives without them; there, write each double quote as `\"` (`--arg 'queries=[{\"tool\":\"find_usages\"}]'`), or run the command from PowerShell 7.3 or later, cmd or bash. When a rejected value looks like JSON with every double quote removed, the error is followed by a `hint:` line that says so, and the help of `--arg` names the same rule. Numbers are read with the invariant culture: write `0.6`, not `0,6`. A decimal comma is rejected with a hint naming the cause, because on a German, French or Spanish desktop `0,6` looks perfectly well formed.
+**How a value is converted.** `string`, `bool`, `int`, `long`, `double`, `enum` (case-insensitive) and `string[]` (a JSON array or a comma-separated list) are read directly. Any other type is deserialized from JSON with the same options as `tools/call`, which is how a complex argument such as `batch`'s `queries` can be passed as `--arg queries='[...]'`. Windows PowerShell 5.1 strips the double quotes from a native program's arguments, so such a value arrives without them; there, write each double quote as `\"` (`--arg 'queries=[{\"tool\":\"find_usages\"}]'`), or run the command from PowerShell 7.3 or later, cmd or bash. For a value that holds a space, put `--%` before the first `--arg` and double-quote the whole argument (after `--%` PowerShell passes the rest of the line to the program as written, expanding only `%NAME%` variables). Windows PowerShell 5.1 also writes a redirected output file (`1> file`) as UTF-16 with a byte order mark; when a UTF-8 JSON reader follows, redirect under PowerShell 7 or `cmd /c`. When a rejected value looks like JSON with every double quote removed, the error is followed by a `hint:` line that says so, and the help of `--arg` names the same rule. Numbers are read with the invariant culture: write `0.6`, not `0,6`. A decimal comma is rejected with a hint naming the cause, because on a German, French or Spanish desktop `0,6` looks perfectly well formed.
 
-**Output and exit codes.** A string result is printed unchanged; anything else is serialized as JSON. The result goes to **stdout**, so it can be piped or inspected. Diagnostics and warnings go to **stderr** - including the progress of `analyze_solution`, which has no client to notify here and therefore reports on stderr. Where a note would follow a JSON array - for example the built-in-profile note of `list_insights` without `--db-path` - it is written to stderr as well, so stdout stays one JSON document. The answer carries the same session-wide notes the MCP server adds: the staleness disclosure (see "The staleness disclosure"), `nothingToAnalyse` on a solution without any C# project, and the configuration-database note. Exit codes: `0` success, `1` user error (unknown tool, missing or invalid argument, the tool's own actionable error), `2` unexpected failure, `3` cancelled.
+**Output and exit codes.** A string result is printed unchanged; anything else is serialized as JSON. The result goes to **stdout**, so it can be piped or inspected. Diagnostics and warnings go to **stderr** - including the progress of `analyze_solution`, which has no client to notify here and therefore reports on stderr, and the load progress whenever the call first analyzes a solution through `--sln`. A call can be cancelled while it loads. Where a note would follow a JSON array - for example the built-in-profile note of `list_insights` without `--db-path` - it is written to stderr as well, so stdout stays one JSON document. The answer carries the same session-wide notes the MCP server adds: the staleness disclosure (see "The staleness disclosure"), `nothingToAnalyse` on a solution without any C# project, and the configuration-database note. Exit codes: `0` success, `1` user error (unknown tool, missing or invalid argument, the tool's own actionable error), `2` unexpected failure, `3` cancelled.
 
 An unknown tool answers `unknown tool 'X'. Available tools: ...` and lists the whole assembly - which is correct here, because this verb has no curation.
 
@@ -205,6 +208,7 @@ The server accepts a second spelling for some parameters. `tools/list` keeps adv
 | `find_by_attribute` | `attribute` | `attributeName` |
 | `calls_external` | `pattern` | `apiName` |
 | `export_markdown`, `prepare_task`, `pack_for_task` | `facet` | `slot` |
+| `export_model` | `sessionId` | `solution` |
 
 The real name always wins: if you pass both, the canonical argument binds and the alias is the one that is dropped. Aliases are accepted on all three binding paths - `tools/call`, a `batch`/`measure` sub-query, and `aicb call`.
 
@@ -218,13 +222,13 @@ In `batch` and `measure` this disclosure cannot ride on the call envelope, becau
 
 ## 5.7 Which tools write
 
-Thirteen of the 82 tools change something; **69 are read-only**. Of the thirteen, three only change the in-memory session state, and ten can write to your file system or a database. No writing tool modifies source code that Roslyn reads.
+Thirteen of the 84 tools change something and are not marked read-only in `tools/list`; **71 are read-only**. Of the thirteen, four only change the in-memory session state, and nine can write to your file system or a database. No writing tool modifies source code that Roslyn reads.
 
 | Write target | Tools | Notes |
 |---|---|---|
-| **Session state only** (in memory) | `analyze_solution`, `refresh_session`, `recall_codebase` | Nothing on disk changes. |
-| **File system, path named by the caller** | `export_markdown` | Writes the rendered Markdown only when `outputPath` is set; without it the render is returned instead. |
-| **File system, inside the project directory** | `apply_solution_config`, `install_agent_hooks` | The only two tools that write into your repository: `apply_solution_config` writes the git-tracked `<SolutionName>.aicb.json` sidecar next to the `.sln` (commit it so the configuration travels with the repo); `install_agent_hooks` writes the guard script plus the harness wiring (`.claude/settings.json`, `.codex/hooks.json` or `opencode.json`; for Claude Code also the skill-sync hook) - and only inside the directory of the analyzed solution. |
+| **Session state only** (in memory) | `analyze_solution`, `refresh_session`, `recall_codebase`, `close_session` | Nothing on disk changes. `close_session` drops a solution's cached sessions. |
+| **File system, path named by the caller** | `export_markdown`, `export_model` | `export_markdown` writes the rendered Markdown only when `outputPath` is set; without it the render is returned instead. `export_model` always writes its `outputPath`, and replaces only an empty file or a model an earlier export wrote; any other file is left alone and the call is refused (`foreign-file`). It is therefore listed as not destructive. |
+| **File system, inside the project directory** | `apply_solution_config`, `install_agent_hooks` | The only two tools that write into your repository: `apply_solution_config` writes the git-tracked `<SolutionName>.aicb.json` sidecar next to the `.sln` (commit it so the configuration travels with the repo; called with only `domainRulesJson` or `layerRulesJson`, it writes the sidecar alone and no database row); `install_agent_hooks` writes the guard script plus the harness wiring (`.claude/settings.json`, `.codex/hooks.json` or `opencode.json`; for Claude Code also the skill-sync hook) - and only inside the directory of the analyzed solution. |
 | **aicb database** | `save_session`, `remember_codebase`, `refresh_remembered`, `import_constellation`, `apply_solution_config`, `diff_review` (with `recordRegressions: true`) | These tools write rows. See the `dbPath` note below. `solution_config_status` and `check_solution_config_drift` are listed separately: they only read, never insert a solution row, and upgrade an older database's schema when they open it. |
 
 Every writing tool discloses its write in its own `tools/list` description. `diff_review` writes only on explicit opt-in and says so: *"Read-only unless you pass recordRegressions."*
@@ -243,7 +247,7 @@ Most tools are session-bound: their first parameter is `sessionId`, and it accep
 
 ### `scope`
 
-Almost every fact query takes `scope`, default `"solution"`, or a **namespace prefix** such as `"MyApp.Core"` to narrow it. Two exceptions:
+Almost every fact query takes `scope`, default `"solution"`, or a **namespace prefix** such as `"MyApp.Core"` to narrow it. A scope can also be a **type's full name**: `"MyApp.Orders.Reader"` selects that type and its nested types (never `MyApp.Orders.ReaderX`), and a type in the global namespace, such as `Program`, can be named too. Two exceptions:
 
 - `find_resource_usages` and `find_binding_usages` take a **path substring** of the markup files instead.
 - `get_diagnostics` treats `scope` explicitly as a **post-filter, not a narrowing of the work**: all projects are compiled either way, so `scope` saves response tokens, not time.
@@ -281,7 +285,15 @@ When a name resolves to nothing, many tools add a `nearest` suggestion - the clo
 
 ### Qualified type names
 
-Most tools that take a type accept, besides the simple name, a qualified name such as `MyApp.Orders.Order` or `Outer.Inner`, and the reflection spelling `Outer+Inner`. Among them are `find_usages`, `impact_of_change`, `find_implementations`, `get_type_hierarchy`, `find_tests_for`, `get_context`, `explain_symbol`, `call_graph`, `symbol_metrics`, `instantiation_sites`, `lifecycle_of`, `trace_flow`, `type_dependency_path`, `find_structural_twins` and `find_by_event_subscription`; `trace_flow` also takes a `Type.Method` endpoint, and `calls_external` reads `Outer+Inner`. A qualified name names a solution type only by its full name. It is read as the type when no other type in your solution has the same simple name; where another one does (in another namespace or another outer type), the tool declines with a note instead of guessing. Types outside the solution play no part in this.
+Most tools that take a type accept, besides the simple name, a qualified name such as `MyApp.Orders.Order` or `Outer.Inner`, and the reflection spelling `Outer+Inner`. Among them are `find_usages`, `impact_of_change`, `find_implementations`, `get_type_hierarchy`, `find_tests_for`, `get_context`, `explain_symbol`, `call_graph`, `symbol_metrics`, `instantiation_sites`, `lifecycle_of`, `trace_flow`, `type_dependency_path`, `find_structural_twins` and `find_by_event_subscription`; `trace_flow` also takes a `Type.Method` endpoint, and `calls_external` reads `Outer+Inner`. A qualified name names a solution type only by its full name. It is read as the type when no other type in your solution has the same simple name. Where another one does (in another namespace or another outer type), `find_usages`, `impact_of_change` and `review_context` answer for the named type alone, with a note, and `type_dependency_path` ends only on the types its endpoint names; the other tools decline with a note instead of guessing. Types outside the solution play no part in this: an outside type that shares a name with yours, or a name the compiler could not bind, does not credit your type.
+
+### One overload: a parameter list
+
+`find_usages`, `impact_of_change`, `find_tests_for` and `review_context` accept a member written with a parameter list, such as `Order.Save(int, string)`, and answer for that one overload instead of all overloads of the name. Parameter names, `ref`/`out`/`in`/`params` and tuple element names are ignored, so `Save(int count, string)` selects the same overload. Tools that do not select by overload say so.
+
+### Names several types declare
+
+A bare member name such as `Save` that several types declare is a union of all of them. `find_usages`, `impact_of_change`, `find_tests_for` and `instantiation_sites` then carry `namesakes`: up to five of those types (the rest counted) and a qualified form to ask instead. Names that differ only in case (`Make` and `make`, `Token` and `token`) are not namesakes: each keeps its own users, callers, dependencies and coupling, also in exported Markdown. `instantiation_sites` and `lifecycle_of` match a type name as written; a name that matches nothing as written is answered for the one type spelled like it ignoring case (`matchedAs`), and with two or more such spellings none is picked and `caseCandidates` names them.
 
 ### `note`
 
@@ -306,7 +318,7 @@ Dead code, metrics, insights and exports still consider handwritten code only: n
 
 A project with several target frameworks is analyzed in every one of them. A type's users include the references made in every target framework, not only the newest one, and a type or member that only an older target framework declares (inside `#if` blocks) is found by the lookup and fan-in tools instead of answering `not_found`, listed under that framework's project instance. `find_usages`, `impact_of_change` and `solution_metrics` count this way, and `explain_symbol`, `get_context`, `pack_for_task`, `prepare_task` and `architecture_overview` count the same, so their numbers match. Two different projects that share a name are not merged.
 
-The same holds for calls: `call_graph` and `trace_flow` follow the calls every target framework's build makes, and `find_tests_for` counts a call that any build of a shared helper makes. `get_context`, `pack_for_task` and `prepare_task` use a method that only an older target framework declares as a starting point, follow it as a callee and render it; their METHOD_GRAPH, METHOD_USED_BY_GRAPH and ENTRY_POINT_FLOW sections read the calls of every build, and a METHOD block says how many calls only another build makes. `coverage_gaps` counts the builds of one test project as one test project. `find_dead_code`, `find_by_attribute`, `find_by_event_subscription` and `calls_external` name a multi-targeted project by the builds that declare a row, and by its plain name where all builds do; `find_symbol` names such builds in `builds`, and `find_tests_for` and `review_context` rows carry `logicalProject`, the project name without the target framework, beside `project`. Rows of two projects at the same file and line name their project in `find_usages`, `impact_of_change` and `symbol_signature`.
+The same holds for calls: `call_graph` and `trace_flow` follow the calls every target framework's build makes, and `find_tests_for` counts a call that any build of a shared helper makes. `get_context`, `pack_for_task` and `prepare_task` use a method that only an older target framework declares as a starting point, follow it as a callee and render it; their METHOD_GRAPH, METHOD_USED_BY_GRAPH and ENTRY_POINT_FLOW sections read the calls of every build, and a METHOD block says how many calls only another build makes. `coverage_gaps` counts the builds of one test project as one test project. `find_dead_code`, `find_by_attribute`, `find_by_event_subscription` and `calls_external` name a multi-targeted project by the builds that declare a row, and by its plain name where all builds do; `find_symbol` and `symbol_signature` name such builds in `builds` (where not all builds declare the row), and list a member that one build declares differently, or at another line, as its own row; and `find_tests_for` and `review_context` rows carry `logicalProject`, the project name without the target framework, beside `project`. Rows of two projects at the same file and line name their project in `find_usages`, `impact_of_change` and `symbol_signature`.
 
 ### Visual Basic and F# projects
 

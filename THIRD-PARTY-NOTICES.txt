@@ -24,9 +24,9 @@ SUMMARY
 ==============================================================================
 
   Components listed          69
-  of which ship a binary     65
+  of which ship a binary     63
   metapackage or provided
-  by the target framework    4
+  by the target framework    6
 
   MIT                         61
   Apache-2.0                   6
@@ -75,9 +75,9 @@ COMPONENTS
       Copyright  © Microsoft Corporation. All rights reserved.
       Authors    Microsoft
       Project    http://go.microsoft.com/fwlink/?LinkId=624683
-      In         CLI/MCP + GUI
+      In         CLI/MCP + GUI   (no binary of its own)
 
-  Microsoft.Build.Locator 1.9.1
+  Microsoft.Build.Locator 1.11.2
       Licence    MIT
       Copyright  © Microsoft Corporation. All rights reserved.
       Authors    Microsoft
@@ -404,7 +404,7 @@ COMPONENTS
       Copyright  © Microsoft Corporation. All rights reserved.
       Authors    Microsoft
       Project    http://go.microsoft.com/fwlink/?LinkId=624683
-      In         CLI/MCP + GUI
+      In         CLI/MCP + GUI   (no binary of its own)
 
   Microsoft.VisualStudio.SolutionPersistence 1.0.52
       Licence    MIT
@@ -809,7 +809,7 @@ MIT  -  applies to 61 components:
   CommunityToolkit.Mvvm 8.4.2
   Humanizer.Core 2.14.1
   Microsoft.Build.Framework 18.7.1
-  Microsoft.Build.Locator 1.9.1
+  Microsoft.Build.Locator 1.11.2
   Microsoft.CodeAnalysis.Analyzers 5.9.0
   Microsoft.CodeAnalysis.Common 5.12.0
   Microsoft.CodeAnalysis.CSharp 5.12.0

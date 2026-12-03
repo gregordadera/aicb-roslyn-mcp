@@ -7,6 +7,7 @@
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-listed-1584ad)](https://registry.modelcontextprotocol.io/?q=io.github.gregordadera%2Faicb-roslyn-mcp)
 [![License](https://img.shields.io/badge/license-custom%20EULA-lightgrey)](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/EULA.md)
 [![M8ven Verified](https://img.shields.io/badge/M8ven%20Verified-publisher%20verified-4c1)](https://m8ven.ai/mcp/gregordadera-aicb-zb5d9e)
+[![gregordadera/aicb-roslyn-mcp MCP server](https://glama.ai/mcp/servers/gregordadera/aicb-roslyn-mcp/badges/score.svg)](https://glama.ai/mcp/servers/gregordadera/aicb-roslyn-mcp)
 
 **Semantic code intelligence for AI coding agents on C#/.NET.**
 *Before AI changes your code, understand the impact.*
@@ -48,8 +49,7 @@ and the [getting started guide](https://github.com/gregordadera/aicb-roslyn-mcp/
 
 [CodeCivitas](https://github.com/gregordadera/CodeCivitas) turns the map AICB builds into a city you can walk
 through: projects become towns, namespaces districts, types buildings. Your coding agent guides you through it, and
-every building leads to the real code. It is free and open source; the first preview (0.1) comes on
-**Friday, December 4, 2026**.
+every building leads to the real code. It is free and open source; see its repository for the first preview (0.1). It needs AICB 0.5.600.1 or later.
 
 [![CodeCivitas: a C# solution as a city, by day and night, with lenses and the code beside it](docs/assets/codecivitas.jpg)](https://github.com/gregordadera/CodeCivitas)
 
@@ -149,6 +149,29 @@ distinguish source-derived facts, author-provided meaning and inferred hints. Th
 [AI annotation reference](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/general/03-core-concepts.md#39-the-ai-annotation)
 documents the supported forms and fields.
 
+Two keys mark code that looks unused on purpose: `keep` says it is kept and why, `caution` warns
+before a change without changing any verdict. Write them on the line above the declaration:
+
+```csharp
+/// <ai keep="Loaded by name from plugins.json." />
+internal sealed class CsvImporter
+```
+
+Every unused-code report lists such code separately as kept, with its reason and its lines, instead
+of hiding it or calling it dead. AICB also reads what the code already says in other tools' spelling:
+`[UsedImplicitly]`, `[PublicAPI]`, an attribute marked `[MeansImplicitUse]`, `[IsNotDeadCode]`,
+`[DynamicallyAccessedMembers]` on a type, a suppressed IDE0051/IDE0052/CA1812/CA1823 and the target
+of a `[DynamicDependency]`. A note on code
+that has users again is reported as no longer needed, and a `keep` without a reason as incomplete.
+`export_model` with `include: ["notes"]` writes the notes and every `<ai>` key of each type and member,
+together with the line pattern a tool can use to find new notes without Roslyn. With `include: ["usage"]`
+it also says, per type and member, whether the code is reachable from an entry point, a test, a public
+API, the framework or a declared use: `unused` or `testsOnly` with a reason and how sure it is, or
+`root`; code without the field is used or not judged (test projects, generated code and the projects
+the model lists as not judged). A `keep` or `caution` comment and a suppressed rule do not change the
+verdict; an attribute that declares a use, such as `[UsedImplicitly]`, makes the code a declared root,
+and a `[DynamicDependency]` counts as a use of its target.
+
 ![AIContextBuilder desktop app with a loaded solution](https://raw.githubusercontent.com/gregordadera/aicb-roslyn-mcp/main/docs/assets/aicb-main-light.png)
 
 ## What happens after your first question
@@ -170,7 +193,10 @@ back quickly, and the context tools pick and render the part of the code a task
 needs. This does **not** mean that every possible answer or runtime relationship is
 known in advance.
 
-Every agent session that starts `aicb mcp` gets its own analysis, and the desktop
+By default every agent session that starts `aicb mcp` gets its own analysis. With
+`aicb mcp --shared` (or `AICB_SHARED=1`) several agents use one shared aicb process
+instead, which loads each solution once for all of them; it listens only on a local
+channel of the current user and ends by itself after its last client left. The desktop
 app, the CLI and the server answer alike and can share configuration and saved
 snapshots. After you edit source files, the next refresh picks up what changed,
 usually without loading the solution again (`force: true` loads it completely). A
@@ -331,15 +357,15 @@ the .NET 10 SDK, installs the published tool, restores the solution and runs
 written:
 
 ```yaml
-- uses: gregordadera/aicb-roslyn-mcp@v0.5.530.1
+- uses: gregordadera/aicb-roslyn-mcp@v0.5.600.1
   with:
-    version: 0.5.530.1
+    version: 0.5.600.1
     solution: App.sln
     output: artifacts/context.md
     fail-on: "critical>0 OR debt>120min"
 ```
 
-The example pins both halves: `@v0.5.530.1` fixes the action, `version` fixes the package it
+The example pins both halves: `@v0.5.600.1` fixes the action, `version` fixes the package it
 installs. Without `version` the action installs the newest published package, and `@main`
 follows every change to the action, so neither belongs in a build you depend on. A release
 tag can in principle be moved; the full commit SHA of that tag is the immutable form. Further
@@ -361,7 +387,7 @@ suppression is therefore an explicit review decision, not a way to lower the gat
 ## From semantic engine to human-in-the-loop workspace
 
 The MCP server is currently AICB's most complete and operationally mature
-integration surface. Its 82 registered tools cover semantic navigation, change
+integration surface. Its 84 registered tools cover semantic navigation, change
 impact, dependency injection, test discovery, architecture, quality, context
 packing, review and session management. Profiles expose a curated 54-tool default
 or the 72-tool Full Select set, while sessions, staleness signals and bounded
@@ -531,7 +557,7 @@ runs on the newest .NET - a preview .NET additionally needs
 `DOTNET_ROLL_FORWARD_TO_PRERELEASE=1`.
 
 The Windows downloads are self-contained, but analyzing a solution still needs
-MSBuild from a .NET SDK or Visual Studio. The installer and the programs are
+MSBuild: a .NET SDK (the desktop app can also use Visual Studio's). The installer and the programs are
 code-signed (publisher: Gregor Dadera); Windows SmartScreen can still warn about a new
 release until it has enough download history. Every release provides SHA-256 checksums.
 
@@ -612,7 +638,7 @@ The questions an agent asks most, and the tool that answers each one:
 | `prepare_task` | What do I need to read before I edit code for this task? |
 | `server_info` | Is the server running, and which version is it? |
 
-The default tools with their parameters: [docs/TOOLS.md](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/TOOLS.md); all 82: the [MCP server manual](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/mcp/README.md).
+The default tools with their parameters: [docs/TOOLS.md](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/TOOLS.md); all 84: the [MCP server manual](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/mcp/README.md).
 
 ## Tool sets and Agent Skills
 
@@ -621,13 +647,13 @@ The default tools with their parameters: [docs/TOOLS.md](https://github.com/greg
 | Local profile | 30 tools | The tools agents call most, with compact descriptions, for a model whose context window makes every tool definition expensive |
 | Default MCP profile | 54 tools | Curated semantic and structural tools for normal agent work |
 | Full Select profile | 72 tools | Default set plus the measured long tail |
-| Complete server surface | 82 tools | Full Select plus the opt-in session-memory, database and API-comparison tools |
+| Complete server surface | 84 tools | Full Select plus the opt-in session, session-memory, database, API-comparison and model-export tools |
 
 Start the Local profile with `aicb mcp --mcp-profile mcp-profile/local` and the
 Full Select profile with `aicb mcp --mcp-profile mcp-profile/full`. Set `AICB_MCP_TOOLS=all` to add
 the opt-in tools as well. The generated [tool reference](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/TOOLS.md) documents
 the default set; the [MCP server manual](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/mcp/README.md)
-documents all 82 tools and their parameters, and alongside them sessions and
+documents all 84 tools and their parameters, and alongside them sessions and
 staleness, profiles, pools and facets, and what `aicb init` writes - twelve
 chapters in Markdown, readable in the browser and by an agent, and also
 published as a [PDF](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/mcp/AICB-MCP-Server.pdf).
@@ -639,7 +665,11 @@ tool can be removed except the locked diagnostic `server_info`, so even a very
 small task-specific `tools/list` is possible. The server's fixed lead-in is
 standing agent guidance, not another selectable tool group. For headless setup,
 `AICB_MCP_TOOLS=methods:<tool>,<tool>,...` exposes exactly the named functions;
-class lists, `lean` and `all` are also supported. Profile and environment changes
+class lists, `lean` and `all` are also supported. A bundle name from `list_skills` adds that bundle's
+tools: `AICB_MCP_TOOLS=lean,model-export` is the 72-tool lean core of Full Select plus `export_model`, which writes the
+analyzed structure as one JSON file for a viewer that reads it from disk, and `close_session`, which frees
+a solution's analysis when the viewer is done with it; `lean,api-surface` adds the
+API comparison. Bundle names are the stable spelling for scripts and integrations. Profile and environment changes
 take effect at the next server start. `list_skills` shows the resulting in-pool and
 out-of-pool tools. See [profiles, pools and facets](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/mcp/04-profiles-pools-and-facets.md).
 
@@ -687,7 +717,9 @@ aicb export    Re-render Markdown from an existing session database.
 aicb import    Import a constellation JSON.
 aicb list      List built-in and custom profiles and presets.
 aicb mcp       Start the stdio MCP server.
+aicb serve     Run the shared MCP server that 'aicb mcp --shared' connects to.
 aicb call      Invoke one MCP tool without an MCP client.
+aicb skills    Bring the project's aicb agent skill files in step with the served tools.
 ```
 
 Run `aicb <command> --help` for options.

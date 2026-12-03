@@ -235,6 +235,8 @@ facets and troubleshooting - is the [MCP server manual](manual/mcp/README.md).
 
 - Settings and the database: `%APPDATA%\AIContextBuilder` on Windows. Install, update
   and uninstall leave it alone - it is your work, not installation state.
+- The design-time build cache and, if you use `aicb mcp --shared`, the shared server's
+  files: `%LOCALAPPDATA%\AIContextBuilder` on Windows.
 - **The desktop app and the MCP server share one database.** A newer version migrates
   it on first start; an older version then refuses to write to it rather than damage
   it. Do not run a newer and an older copy side by side on the same database.

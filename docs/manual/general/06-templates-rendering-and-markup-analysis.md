@@ -323,6 +323,8 @@ WPF and Avalonia bindings and resource keys are strings resolved at runtime. The
 - Discovery uses the same file walk as the analysis, with `bin`, `obj` and `.vs` excluded. A folder of that name that contains the project itself - a checkout under `~/bin/repo`, for example - is the checkout's location, not build output, and does not exclude anything. Each file is parsed once and shared by all extraction passes.
 - Every match is mapped to a 1-based line, and markup inside an XML comment is ignored - a commented-out binding must never produce a phantom fact or a false duplicate key.
 - A view is labeled as a solution-relative path with a dialect suffix, for example `UI/Views/FooView.xaml (xaml)` or `MainWindow.axaml (axaml)`.
+- In a project that uses Avalonia, views written as `.xaml` are read as Avalonia. In a WinUI project that also gets WPF through a referenced library, the views are read as WinUI.
+- On MAUI pages, `x:Class`, `x:Name`, `x:DataType` on any element and `BindingContext` redirects are read, and `get_diagnostics` checks MAUI pages for missing generated code.
 
 ### Binding scopes: what is checked and what is skipped
 
@@ -352,7 +354,7 @@ Notes:
 
 ### Avalonia: explicit data types only
 
-On an `.axaml` view, the DataContext type is resolved **only** from `x:DataType` at scope level - never through the WPF naming convention, which would guess wrong under Avalonia's naming. A page without `x:DataType` is simply untyped: its bindings are skipped, never flagged. An `x:DataType`-less template, including a `TreeDataTemplate`, is always skipped.
+On an `.axaml` view, the DataContext type is resolved **only** from `x:DataType` at scope level - never through the WPF naming convention, which would guess wrong under Avalonia's naming. A page without `x:DataType` is simply untyped: its bindings are skipped, never flagged. An `x:DataType`-less template, including a `TreeDataTemplate`, is always skipped. A binding that carries its own `DataType` is typed by it, and a method bound as a command counts as resolved.
 
 ### Markup type references and the member fan-in
 
@@ -363,7 +365,7 @@ Markup references types and members, and those references are folded into the sy
 - **Event wires** (WPF `.xaml` and Avalonia `.axaml` alike; `Handler` in `Click="Handler"`, `Loaded="OnLoaded"`) count for every event the element's type or one of its bases declares, for a delegate-typed property such as `EventSetter.Handler`, and in the `Owner.Event` form for an attached event the owner declares. Where the element's type cannot be resolved, only `Click` is read.
 - **Property sites** (`.xaml` and `.axaml` alike) record an edge on the property they name: an attribute or a property element that sets a property, an `Owner.Member` attached property, the `Property=` of a `Setter` (a set) and of a `Trigger` or `Condition` (a read), and an attached path under a non-`clr` prefix in `{Binding}` or `{TemplateBinding}`. A property without an owner is read against the enclosing `Style` or `ControlTemplate` `TargetType`. The edge lands on the property's CLR wrapper, and for an attached property on `SetX` where markup sets it and on `GetX` where it reads it; the declaring type must be in the solution. A `TargetName` setter and a `SourceName` trigger name a property of a named part and are declined. Under an Avalonia `<Style Selector="...">`, a bare `Setter Property=` names a property of the type the selector's last segment names (`Button` in `Button.accent` or `Button:pointerover`, `ContentPresenter` in `^:pointerover /template/ ContentPresenter#PART`, a prefixed `ns|Type` through its prefix), and a nested `^` style inherits its parent's target. A selector that names several types or none (a comma, only a class, a name or `:is()`) records nothing, and an Avalonia `Classes.accent="True"` toggle is not counted as a use of a `Classes` member.
 - Bindings are recorded as `{Binding}` root paths, attributed to the resolved view-model and tagged `(xaml)` as low confidence. A view-model reached only through a design hint or the naming convention records its member edges but not its type edge. For this fan-in, a WPF view that has neither a design hint nor a matching name takes the one view-model type that production code assigns to its `DataContext` (for example `new MainWindow { DataContext = shell }`). Assignments in test projects do not count, and a view that is assigned two different types gets no view-model. The unresolved-binding check does not use this source.
-- **WinUI `{x:Bind}` paths** are looked up segment by segment on the page's `x:Class` or on a template's `x:DataType`; each member a path names has the view as a user, so `find_usages` lists it and `find_dead_code` does not report a method only an `{x:Bind}` calls.
+- **WinUI `{x:Bind}` paths** are looked up segment by segment on the page's `x:Class` or on a template's `x:DataType` (a `DataTemplate` is typed by its `x:DataType`, and the default XAML namespace resolves); each member a path names has the view as a user, so `find_usages` lists it and `find_dead_code` does not report a method only an `{x:Bind}` calls.
 - **Safe direction:** a non-solution prefix and an unprefixed framework element produce no edge. The scan would rather miss a reference than invent one.
 
 ### Resource keys
@@ -380,7 +382,7 @@ Markup references types and members, and those references are folded into the sy
 
 A markup extension the solution itself derives from `StaticResourceExtension` or `DynamicResourceExtension` (for example `{ui:ThemeResource Key}`) counts as the kind of its base, `static` or `dynamic`; one that ships in a referenced library is not recognized. The answer for a key adds `themeReferenceCount` and `callerMemberNameReferenceCount` when they are not zero.
 
-Without a key you get the audit view: every never-referenced key (a deletion candidate) plus same-file duplicate definitions. A same-named key in a different file is usually a legitimate theme pair and is not reported as a collision.
+Without a key you get the audit view: every never-referenced key (a deletion candidate) plus same-file duplicate definitions. A same-named key in a different file is usually a legitimate theme pair and is not reported as a collision; neither are keys of theme dictionaries, nested overrides, conditional-XAML pairs and Uno platform prefixes.
 
 Notes:
 

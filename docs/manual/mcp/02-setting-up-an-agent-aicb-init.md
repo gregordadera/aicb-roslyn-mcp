@@ -57,7 +57,7 @@ error: --hooks '<value>' is not one of: auto, none, all, claude-code, codex, ope
 
 `--skills` accepts only its two values; anything else is rejected by the command-line parser before the command runs.
 
-Started in your home directory, or in a drive root without `.git`, the run writes only `.mcp.json`: the skills, hook scripts and harness wiring are refused there (`refused`, with `point it at the project directory instead`), because a harness file in that place is the user-wide one and would reach every project.
+Started in your home directory, or in a drive root without `.git`, the run writes only `.mcp.json`: the skills, hook scripts and harness wiring are refused there (`refused`, with `point it at the project directory instead`), because a harness file in that place is the user-wide one and would reach every project. The same holds when a project's `.claude` folder is your home `.claude` folder reached through a link: `aicb init`, `aicb skills sync` and `install_agent_hooks` write nothing there.
 
 ## 2.4 Step by step: the first setup
 
@@ -148,7 +148,7 @@ Both accept a `--high` mode (the default, a single pass) and a `--max` mode (par
 
 ### What the smoke test does
 
-`aicb-smoke-test` (version 2.0) checks whether the server answers correctly for your own solution. It calls read-only aicb tools only, builds nothing unless you say "build", and suggests a menu of tests that fit the kind of project. Besides single answers, nine tests compare two tools that answer the same question (callers, implementations, overrides, test evidence, construction sites, a repeated call, freshness); every test names how many items it samples and which preconditions it needs. Where the harness can start a sub-agent in a fresh context, an independent verifier then checks a sample of the results against your source code, on your machine, without calling aicb; a result it disputes is shown to you for a direct check before it can count as a defect. Findings are classified HIGH, MID or LOW. Only the findings you select become issue drafts, with no code, identifiers or paths from your project, each shown in full, and nothing is created on GitHub without your one explicit confirmation.
+`aicb-smoke-test` (version 2.2) checks whether the server answers correctly for your own solution. It calls read-only aicb tools only, builds nothing unless you say "build", and suggests a menu of tests that fit the kind of project. Besides single answers, eight tests compare tools that answer the same question (callers by count and by set, locations, implementations, overrides, test evidence, construction sites, a repeated call, freshness); every test names how many items it samples and which preconditions it needs. Where the harness can start a sub-agent in a fresh context, an independent verifier then checks a sample of the results against your source code, on your machine, without calling aicb; a result it disputes is shown to you for a direct check before it can count as a defect. Findings are classified HIGH, MID or LOW. Only the findings you select become issue drafts, with no code, identifiers or paths from your project, each shown in full, and nothing is created on GitHub without your one explicit confirmation.
 
 ### Where the skills go
 

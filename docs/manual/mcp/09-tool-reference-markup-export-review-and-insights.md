@@ -2,7 +2,7 @@
 
 # 9 Tool reference: markup, export, review and insights
 
-This chapter documents the tools for XAML/AXAML markup, for packing and exporting context, for reviewing changes, and for reading quality insights. All of them are called through an MCP client. Two of them can write: `export_markdown` writes a file when you pass `outputPath`, and `diff_review` writes to the triage log when you pass `recordRegressions: true`. Everything else only reads.
+This chapter documents the tools for XAML/AXAML markup, for packing and exporting context, for reviewing changes, and for reading quality insights. All of them are called through an MCP client. Three of them can write: `export_markdown` writes a file when you pass `outputPath`, `export_model` writes its `outputPath`, and `diff_review` writes to the triage log when you pass `recordRegressions: true`. Everything else only reads.
 
 Several tools accept a `dbPath` for the configuration database. When you omit it, the server's default configuration database applies - the same database the desktop application uses - so the quality profile and layer profile you configured there take effect. For `diff_review` with `recordRegressions: true`, that default also determines where the write goes.
 
@@ -27,7 +27,9 @@ Markup connects views to view-models and to resources by string. Resource keys h
 **Coverage.**
 
 - WPF/WinUI `.xaml`: the view-model is resolved through `d:DesignInstance` or through a unique `FooView` -> `FooViewModel` naming convention.
-- Avalonia `.axaml`: `{Binding}` and `{CompiledBinding}`; the view-model is resolved only through `x:DataType` at scope level, so no naming convention applies.
+- Avalonia `.axaml`, and Avalonia views written as `.xaml`: `{Binding}` and `{CompiledBinding}`; the view-model is resolved only through `x:DataType` at scope level, so no naming convention applies, and a binding's own `DataType` types that binding. A method bound as a command counts as resolved.
+- WinUI: the default XAML namespace resolves, a `DataTemplate` is typed by its `x:DataType`, a `{Binding}` scope typed by an interface also searches the interfaces it extends, and an `x:Bind` path that starts at an `x:Name` hiding an inherited member resolves. A WinUI project that also gets WPF through a referenced library reads its views as WinUI.
+- MAUI and Xamarin.Forms: `x:Class`, `x:Name` and `x:DataType` on any element, template or binding are read, a binding that sets `BindingContext` redirects the context of the bindings below it, and `x:DataType="{x:Null}"` below the page root leaves its subtree untyped.
 - A nested type written `prefix:Outer+Inner` in a `DataType`/`x:DataType`, written as `{x:Type ...}` or in the bare form, scopes its bindings to the nested type, not to its outer type.
 - WinUI `{x:Bind}` is judged apart from `{Binding}`: each path segment is looked up on the page's `x:Class` or the template's `x:DataType`, and a segment absent on a type that is not partial is listed with `form: "xBind"` (`viewModel` is then the type it was looked up on).
 
@@ -94,7 +96,7 @@ The `kind` of a reference tells you which channel it came through:
 
 A markup extension the solution itself derives - directly or through its own types - from `StaticResourceExtension` or `DynamicResourceExtension` (for example a `{ui:ThemeResource Key}`) counts as its base's kind, `static` or `dynamic`.
 
-Only same-file duplicates are reported as collisions: in a compiled resource dictionary a later duplicate silently shadows an earlier one, while a same-named key in a *different* file is usually a legitimate theme pair.
+Only same-file duplicates are reported as collisions: in a compiled resource dictionary a later duplicate silently shadows an earlier one, while a same-named key in a *different* file is usually a legitimate theme pair. Inside one file, these are not collisions either: one key defined once per theme of a theme dictionary (`Light`, `Dark`, `HighContrast`, `Default`; a duplicate inside one theme still is one), a key another element's resources redefine, a conditional-XAML Present/NotPresent pair, and Uno platform prefixes no build loads together. The keys of a theme dictionary are no deletion candidates.
 
 The `note` distinguishes four states: the key is not found anywhere in the markup (misspelled - keys are case-sensitive - or it lives in a theme or library assembly); the key is defined but has no references; the key is referenced but has no definition in scope (it may be defined in a theme or library assembly); or the scan read no markup at all.
 
@@ -178,7 +180,7 @@ Availability: in the default tool set; usable as a sub-query of `batch`.
 
 ## 9.2 Packing and exporting context
 
-Four tools with overlapping purpose. The order below is the decision aid: read one symbol with `get_context`; read one symbol with a chosen environment with `explain_symbol`; bundle a task from a goal, read-only, with `pack_for_task`; bundle the same task edit-ready with `prepare_task`; render the whole solution with `export_markdown`.
+Four tools with overlapping purpose. The order below is the decision aid: read one symbol with `get_context`; read one symbol with a chosen environment with `explain_symbol`; bundle a task from a goal, read-only, with `pack_for_task`; bundle the same task edit-ready with `prepare_task`; render the whole solution with `export_markdown`. For a viewer rather than a model, `export_model` writes the solution's structure as a JSON file.
 
 ### `pack_for_task`
 
@@ -267,6 +269,70 @@ Note: the work-style trailer is appended to the response only; it is never writt
 
 Availability: in the default tool set; not usable as a sub-query of `batch` (it writes when `outputPath` is set).
 
+### `export_model`
+
+**Purpose.** Write the analyzed structure of a solution to one JSON file in the `codecivitas.model/0.1` format, for a viewer that reads it from disk. [CodeCivitas](https://github.com/gregordadera/CodeCivitas) shows a C# solution as a city you can walk through and reads exactly this file; any other viewer can read it too.
+
+**When to use.** When a viewer needs the structure of a solution - projects, types, their relations and, on request, members, usage, notes, tests and quality facts - as a file rather than as answers to single questions. The tool writes only `outputPath`.
+
+**Availability.** Opt-in: in the `model-export` bundle, together with `close_session`; not in the default pool. Switch it on with `AICB_MCP_TOOLS=lean,model-export` (the 72-tool lean core plus the two bundle tools, 74 in all) or with an MCP profile that enables the bundle; a server started with `AICB_MCP_TOOLS=model-export-only` or `model-export-live` serves it too (see "The export host sets" under "Overriding the tool set"). A call while the bundle is off is refused with the exact way to switch it on. Not usable as a sub-query of `batch` or `measure`.
+
+**Parameters**
+
+| Parameter | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `sessionId` | string | yes | - | The absolute `.sln`/`.slnx`/`.slnf` path of the solution (recommended: it names the same session in every server process, and is analyzed on first use), or a session id returned by `analyze_solution`. Alias: `solution`. |
+| `outputPath` | string | yes | - | Absolute path of the JSON file; parent folders are created. A relative path is refused. An existing file is replaced only when it is empty or a model an export wrote; any other file stays and the call is refused with the code `foreign-file`. |
+| `include` | string[] | no | none | Optional parts (see below). Absent or empty: none. An unknown value is refused with the list of known values (`Code: unknown-include`). |
+| `keepFresh` | bool | no | `false` | Keep `outputPath` current after this call. A call for the same file without it, or with `false`, stops keeping it current. |
+| `unlessRevision` | string | no | `""` | Skip the write when the session's current revision equals this value (from an earlier answer) and `outputPath` exists. Empty: always write. |
+| `refactorLimit` | int | no | `50` | How many items the `refactorPriority` part writes at most; `0` writes every candidate. Ignored without that part. |
+
+**What the file holds.** A `source` block (provider, provider version, solution path, revision, analysis time); `projects` (one per assembly with its target frameworks merged, its solution folder, whether it is a test project and whether it could be analyzed - Visual Basic and F# projects are listed as not analyzed); `types` (partial declarations merged with all their files and line ranges, kind, access, modifiers, outer type, generated parts, role and layer with where each value came from - a fact, a rule, inference or an explicit tag - and metrics: lines, members, methods, complexity, cognitive complexity); and `edges`, the relations between types of the kinds `call`, `inherit`, `use`, `inject` and `event`, one row per pair and kind with a count. Top-level statements appear as the compiler's `Program` type. Ids stay the same across exports of the same code, and a type's qualified name is the form `find_usages` accepts. A solution filter (`.slnf`) exports the solution it names; the paths in the file are then relative to that solution's folder, and a warning says so.
+
+**Optional parts (`include`).**
+
+| Part | Adds |
+|---|---|
+| `members` | Methods, properties, fields, events and indexers with kind, access, modifiers, file, line range, signature, qualified name (what `find_usages` takes), complexity and cognitive complexity (absent where not measured), overrides and implements (member ids). |
+| `memberEdges` | The relations between members (implies `members`). |
+| `memberEdgesCompact` | The same relations in a much smaller form: rows of positions in `members` (implies `members`). |
+| `notes` | The code notes (`keep`, `caution`), every `<ai>` key of each type and member, `[Obsolete]` and TODO/HACK/FIXME/UNDONE comments, plus the note syntax and a line pattern a tool can use to find new notes without Roslyn. |
+| `usage` | Per type and member whether the code is reachable: `unused`, `testsOnly` or `root`, with the entry kind of a root, how sure the verdict is, the reasons and the doubts (such as the name appearing in text or configuration, a host that scans for types, serialization, binding by name). Code without the field is used. Computed without the code notes. |
+| `fingerprints` | Content hashes per file, type and member. |
+| `references` | Packages, project references outside the solution and unresolved ones, from the restore. |
+| `packageAudit` | The restore's NuGet audit per package (implies `references`). |
+| `tests` | How tests reach each method. |
+| `testedBy` | The tests that reach a type or member, capped (implies `members`). |
+| `summaries` | The first sentence of each XML documentation summary. |
+| `semantics` | Domain, responsibility and context an author stated in an `<ai>` tag; a domain also from the domain map of the `.aicb.json` (see `apply_solution_config`). |
+| `cycles` | Dependency cycles between types and between projects. |
+| `returnsSemantic` | A method's kind: command, query, predicate and so on (implies `members`). |
+| `attributes` | Attributes with arguments per type and member. |
+| `refactorPriority` | Complex methods no test calls directly, riskiest first, at most `refactorLimit` (implies `members`). |
+| `diagnostics` | Compiler diagnostics per file and type. This compiles every project in memory, which takes as long as a full compile. |
+| `effects`, `effectsVia` | Side effects per member and type, own apart from inherited through calls; `effectsVia` adds, per inherited effect, the member it calls that brings it (implies `effects`, which implies `members`). |
+| `lifecycle` | Per type who creates, injects, provides and references it, capped (implies `members`). |
+| `injection` | Dependency-injection registrations with lifetime and site, and the implementations bound to each `inject` edge. |
+| `insights` | The quality findings per type and member, triaged ones kept and marked (implies `members`). |
+| `routes` | HTTP routes of controllers and minimal APIs with their authorization (implies `members`). |
+| `layerRules` | The namespace rules the layers were judged by, and per type the rule that gave its layer. |
+
+Without a part the file stays as it was: a part you do not ask for adds nothing.
+
+**Current as of the call.** Before writing, the export compares the session with the source files on disk and re-analyzes what changed (`staleness` then says so); under the auto-refresh mode `off` it does not, so call `refresh_session` first there. A repeated export reuses the analysis and re-analyzes only what changed. `revision` names the analyzed state of the source files; `refresh_session` returns the same value. With `unlessRevision`, a call whose revision is unchanged writes nothing and answers `unchanged: true`; a server that has not loaded the solution yet decides that from the file and the disk without loading it (`loaded: false`).
+
+**Keeping the file current.** `keepFresh: true` rewrites `outputPath` with the same parts after every later refresh of the session that changed its graph - a file watcher starts one after saves, once they pause - until a call for this file turns it off, or the session ends (`close_session` included). The answer's `keepFresh` reports the rewrites and the last failure.
+
+**Response.** JSON: `outputPath`, `schema`, `revision`, `counts` (`projects`, `types`, `members`, `edges`, and `memberEdges` only when asked for), `warnings`, `parts` (what was written), `bytes` and `ms` (the write alone), and where they apply `unchanged`, `loaded` and `keepFresh` (`active`, `watching`, `rewrites`, `lastRewriteUtc`, `lastRewriteRevision`, `lastError`, `lastErrorUtc`, `note`). On an unchanged answer `counts` and `parts` come from the file's own head. `warnings` can name a sidecar the export could not read, a layer rule with an unusable `project`, a missing platform workload with the command that installs it (`Code: workload-missing`), and, for a `.slnf`, a solution sidecar the filter does not read.
+
+**Notes and limits**
+
+- **Safe target.** The file is replaced atomically (a temporary file, then a replace), so a reader never sees half a file, and a reader that holds the file open is waited for briefly. An export also removes temporary files a killed earlier write left beside the target. Because it replaces only an empty file or an earlier model, the tool is listed as not destructive, and a client that approves non-destructive local tools by itself calls it without asking.
+- **Progress and cancelling.** A first analysis reports progress per document with a total, then the start of the write. Cancelling leaves the old file in place; an analysis that has started runs on for the next call.
+- **Without a server.** `aicb call export_model --sln <solution> --arg outputPath=<file>` writes the same file from the command line.
+- **Footprints.** With `AICB_FOOTPRINT_DIR` set, a viewer can also show what an agent looked at: every call that names a symbol is recorded with the model's ids (see "Footprints" under "Environment variables").
+
 ## 9.3 Diff, review and change gates
 
 ### `semantic_diff`
@@ -347,7 +413,7 @@ Availability: not in the default tool set; expose it with the `Full Select` prof
 | Parameter | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id returned by `analyze_solution`. |
-| `symbols` | array of strings | yes | - | The changed type or method names to assemble review context for. At least one is required. |
+| `symbols` | array of strings | yes | - | The changed type or method names to assemble review context for: a type's simple name, or a member bare or as `Type.Member`, with a parameter list (`Type.Method(int, string)`) for one overload. A qualified type name whose simple name another type shares is answered for the named type alone, with a note. At least one is required. |
 
 **Response.** One review per symbol, each with:
 
@@ -372,6 +438,8 @@ Note: the list is capped at 50 per symbol and keeps the 50 strongest rows: name 
 Note: when the risk stands only on the implementing types - no production code calls the interface or abstract member - the row's `note` says so with the same sentence `impact_of_change` puts in `riskBasis.note`. For a bare name several types share, the counts are their union and no note says so; `find_usages` names the namesakes. For a qualified method, `directUsages` and `transitiveImpact` include callers credited through the interface or abstract members it implements.
 
 Note: the response is ordered by symbol name, not by the order you passed the symbols. Index it by `symbol`, never by request position.
+
+Note: under `AICB_MCP_TOOLS=model-export-live` the entries also carry the structure model's `typeId` and `memberId` (see `export_model`).
 
 Availability: in the default tool set; not usable as a sub-query of `batch` (heavyweight renderer).
 
@@ -413,6 +481,7 @@ Availability: in the default tool set; not usable as a sub-query of `batch` (it 
 | `changes` | array | yes | - | The proposed file changes (see below). At least one is required. |
 | `policy` | string | no | `null` (= `block_on_critical`) | `block_on_critical`, `block_on_warning` or `advisory`. An unknown policy is rejected, not silently treated as `advisory`. |
 | `dbPath` | string | no | `null` | The active QualityProfile (producer thresholds and toggles) and the configured default layer profile of that database. Omitted: the server's default configuration database, else the default profile. |
+| `compile` | bool | no | `false` | Also compile the overlay: the projects of the changed files and every project depending on them, before and after the change, and report only the errors the edit introduces. It costs a compile of those projects twice. |
 
 **The `changes` entries.** Each entry needs `filePath` (absolute, matching the analyzed documents) plus one of two content forms:
 
@@ -427,7 +496,9 @@ Anchor patch rules:
 
 **The verdict.** `pass` / `warn` / `block`, following the same policy table as `diff_review`: no introduced finding is `pass`; `advisory` is `warn` whenever something is introduced and never blocks; `block_on_warning` blocks on a warning or critical; `block_on_critical` blocks on a critical.
 
-**Response.** `result`, `reason`, `policy` and `introduced`. Each introduced finding carries `id` (the producer-level insight id), `detail` (the display line, metric included), `severity` and `locator` (the structured symbol reference for that line, when the producer emitted one).
+**Response.** `result`, `reason`, `policy` and `introduced`. Each introduced finding carries `id` (the producer-level insight id), `detail` (the display line, metric included), `severity` and `locator` (the structured symbol reference for that line, when the producer emitted one). A finding whose detail line only gained or lost a marker (such as ` (throw helper)` in `list_insights`) is not a new finding.
+
+**Compile check (`compile: true`).** The findings judge design, not whether the edit compiles. With `compile: true` the answer adds a `compile` block: `projectsCompiled`, `errorsBefore`, `introducedCount` and `introduced` (at most 30 listed, each with `id`, `message`, `project`, `file` and `line`). Errors the edit introduces make `result` `block` (`warn` under the `advisory` policy) and lead the `reason`; errors that existed before the edit are not blamed.
 
 Note: the tool is advisory - an MCP tool cannot block. The real blocking gate is the CLI `--fail-on` option. `apply_change_set` is out of scope: this tool never applies your change.
 
@@ -491,9 +562,15 @@ Note: `suppressed` counts what both axes removed together, so it is not a count 
 
 Note: insights that depend on facts computed live during analysis (for example the unresolved-binding findings) are absent on a session recalled from a saved snapshot.
 
-Note: the unused-type finding applies the type exemptions of `find_dead_code`, so a MEF part is not reported. The side-effect-concentration and security-sensitive-call findings judge methods only; the top-level-statement units that `calls_external` and `find_by_side_effects` list are not part of them.
+Note: the unused-type finding applies the type exemptions of `find_dead_code`, so a MEF part is not reported, and it judges static classes as `find_dead_code` does. The unused-code findings decide without code notes and then keep noted code apart, as `find_dead_code` does with `kept` (see "Code notes" there); the private dead-method finding names the types whose documentation comments name a method. The side-effect-concentration and security-sensitive-call findings judge methods only; the top-level-statement units that `calls_external` and `find_by_side_effects` list are not part of them.
 
 Note: on a server without a config DB, and with no `dbPath`, the built-in default quality profile sets the thresholds and toggles. The answer then carries a `configDbNote` that says so, as a text block of its own after the array (with `files`, a member of the object); a staleness disclosure travels the same way after an array. With `aicb call`, a note that would follow the array goes to stderr, so stdout stays one JSON document.
+
+Note: two markers can end a detail line. A layer-violation line whose target mostly creates or throws exceptions ends in ` (throw helper)`, and the finding's description counts such lines; a side-effect-concentration line of a method whose every effect comes from one callee ends in ` (inherits all from <method>)`. Counts and titles of both findings are unchanged. A method of a file several projects compile is listed once, and method lines can carry a parameter list or namespace to tell overloads and namesakes apart.
+
+Note: the linq-in-loop finding does not report a query over the loop's own element; the missing-cancellation-token finding does not list a method that reads a token from its own instance; the event-subscription-concentration finding counts subscriptions, not event keys, and leaves out subscriptions on publishers the type creates and owns alone; complex-untested lists items whose test reach is unknown apart from the real gaps ("test reach unknown") and leaves them out of the remediation estimate.
+
+Note: a client that cancels the call stops the work.
 
 Availability: in the default tool set; usable as a sub-query of `batch`.
 
