@@ -146,6 +146,8 @@ released.
 - The desktop app's template and profile editors say that a running MCP server applies an edit at its next start.
 - `aicb call` shows load progress and can be cancelled while it loads; its help shows how to pass values with spaces under Windows PowerShell 5.1 and how to keep UTF-8 output.
 - `aicb skills sync`, `aicb init` and `install_agent_hooks` no longer write into the user's home `.claude` folder when a project reaches it through a link.
+- `aicb init` and `install_agent_hooks` for Codex: `.codex/hooks.json` names no folder of your machine any more. The command finds the guard from the folder Codex starts it in, so the file can be committed and the project moved. An entry an earlier version wrote is kept; `aicb init --force` rewrites it.
+- The installed symbol guard no longer mentions files, sections or example folders of the aicb repository in its comments, so it can be committed as it is.
 - The aicb-smoke-test skill 2.2 merges its callers check into the fan-in check, whose count now treats a type that a documentation comment names as a direct user, as `impact_of_change` does; the other skills keep instructions that need no tool when a profile does not serve one.
 
 ## 0.5.530.1 (2026-11-20) - More complete answers on multi-targeted and generated code, qualified type names in more tools, smaller answers, and agent skills that follow each client's own server entry

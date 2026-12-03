@@ -399,7 +399,7 @@ What is installed per harness:
 | Harness | Files written | Wiring file | Merge |
 |---|---|---|---|
 | `claude-code` | `.claude/hooks/aicb-symbol-guard.mjs`, `.claude/hooks/aicb-skill-sync.mjs` | `.claude/settings.json` | Hook list entry with matcher `Grep\|Bash\|Edit\|Write\|MultiEdit\|Read`, plus a `SessionStart` entry with matcher `startup` for the skill sync; both commands use `$CLAUDE_PROJECT_DIR` |
-| `codex` | `.codex/hooks/aicb-symbol-guard.mjs` | `.codex/hooks.json` | Hook list entry with matcher `Bash\|apply_patch`; the command uses an **absolute** path (Codex has no project-directory variable, so it becomes invalid if the checkout moves) |
+| `codex` | `.codex/hooks/aicb-symbol-guard.mjs` | `.codex/hooks.json` | Hook list entry with matcher `Bash\|apply_patch`; the command names no folder of your machine: it finds the guard from the folder Codex starts it in, upwards, so the file can be committed and the project moved. An entry written by an earlier version keeps its absolute path until `aicb init --force` |
 | `opencode` | `.opencode/plugins/aicb-symbol-guard.ts`, `.opencode/plugins/guard-wiring.mjs`, `.opencode/plugins/aicb-symbol-guard.mjs` | `opencode.json` in the project root | Plugin list entry |
 
 Behavior worth knowing:
