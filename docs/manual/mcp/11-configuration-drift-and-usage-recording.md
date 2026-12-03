@@ -71,7 +71,7 @@ Every environment variable the MCP server reads, with its default:
 | `AICB_ANALYZE_PROFILE_BIND_FIRST` | off | With the profiler armed, `1`, `true`, `yes` or `y` forces full semantic binding before the document loop |
 | `AICB_ANALYZE_PREFETCH_DEPTH` | half the logical processors, clamped to 1-16 | Non-negative number of compilation builds to keep ahead; `0` disables prefetch and values above 16 are capped |
 | `AICB_ANALYZE_NULLABLE_FLOW` | off | `1`, `true`, `yes` or `y` retains nullable-flow analysis in semantic models |
-| `AICB_FOOTPRINT_DIR` | - | A folder: every aicb process appends one JSON line per tool call that names a symbol to its own file there (see "Footprints" below). Without the variable nothing is written |
+| `AICB_FOOTPRINT_DIR` | - | A folder: every aicb process appends one JSON line per tool call that names a symbol to its own file there, and a timeline file beside it with a start and an end line for every tool call (see "Footprints" below). Without the variable nothing is written |
 | `AICB_SHARED` | off | `1` makes `aicb mcp` use the shared server, the same as `--shared` (see "One shared server for several clients: `aicb serve`") |
 | `AICB_SHARED_IDLE_EXIT_MINUTES` | `10` | How long the shared server keeps running after its last client left, in minutes; `--idle-exit-minutes` of `aicb serve` |
 | `AICB_SHARED_UNCLAIMED_MINUTES` | `15` | How long the shared server keeps a solution that no connection uses any more, in minutes; `--unclaimed-minutes` of `aicb serve` |
@@ -82,7 +82,7 @@ Details that matter in practice:
 - **`AICB_MCP_AUTO_REFRESH`** also accepts the spellings `0`, `false`, `no` for `off` and `1`, `on`, `true`, `yes` for `proactive`. An unrecognized value is ignored rather than treated as `off`, so a typo can neither switch the mode on nor silently undo a configured mode. The modes are: `off` only discloses a drifted session in the answer; `reactive` repairs it before the tool answers; `proactive` additionally watches the solution folder for file changes. The mode is read once at server start.
 - The three timing variables are positive integers in milliseconds. Zero, negative and unparsable values fall back to the built-in value; there is no upper bound. A zero debounce or a zero throttle would fire work on every keystroke or every call, which is why zero is refused rather than honored.
 - Environment variables are per process: set them where your client launches the server, not in a shell you use for something else.
-- **Footprints.** With `AICB_FOOTPRINT_DIR` set to a folder, each line records the tool, the solution, the revision, the model ids the call named, how many of the asked names exist, and whether the call succeeded. Failed calls are recorded too, and a `find_symbol` line lists the ids of its hits. A viewer can read these files to show what an agent looked at; `server_info` names the file this process writes. Under the shared server each connection keeps its own footprint file.
+- **Footprints.** With `AICB_FOOTPRINT_DIR` set to a folder, each line records the tool, the solution, the revision, the model ids the call named, how many of the asked names exist, and whether the call succeeded. Failed calls are recorded too, and a `find_symbol` line lists the ids of its hits. A viewer can read these files to show what an agent looked at; `server_info` names the file this process writes. Under the shared server each connection keeps its own footprint file. Beside each footprint file it also writes a timeline file (`.events.ndjson`): a start line before and an end line after every tool call, also one that names no symbol, with how long the call took and whether it succeeded. The trace hook of `aicb init --trace` writes the agent's own tool calls into the same folder (see "The agent trace hook").
 
 ### Starting the server with a specific database or profile
 
@@ -392,6 +392,7 @@ Because it writes, it is **not** reachable through `batch` or `measure`: a call 
 | `sessionId` | yes | A session id, or the absolute path of a `.sln`, `.slnx` or `.slnf` file (self-init) |
 | `harness` | no | `claude-code`, `codex` or `opencode`. Omit it to install for the harness the calling MCP client belongs to |
 | `force` | no, default `false` | Overwrite an existing guard script and rewrite an existing wiring entry |
+| `trace` | no, default `false` | Also install the agent trace hook for Claude Code, which writes the agent's own tool calls as timeline events into the `AICB_FOOTPRINT_DIR` folder (see "The agent trace hook") |
 
 What is installed per harness:
 

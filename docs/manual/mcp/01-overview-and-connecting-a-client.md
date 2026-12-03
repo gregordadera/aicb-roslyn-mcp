@@ -147,6 +147,7 @@ Run `aicb init` in your project directory. It writes the entry your client needs
 | `--force` | Overwrite artifacts that are already there. Without it, an existing `aicb` entry or skill file is left untouched. | off |
 | `--skills context\|all` | `context` writes the `aicb-csharp-context` skill; `all` adds the `aicb-code-review` / `aicb-code-simplifier` review pair and `aicb-usage-check`. | `context` |
 | `--hooks auto\|none\|all\|claude-code\|codex\|opencode` | Which agent harnesses to install the symbol guard for: the ones already used in this project, none, all, or one by name. Naming Codex or OpenCode also registers the server for it. | `auto` |
+| `--trace` | Also install the opt-in trace hook for Claude Code, which writes the agent's own tool calls as timeline events into the `AICB_FOOTPRINT_DIR` folder (see chapter 2). | off |
 
 The run reports each artifact with one of five labels - `created`, `updated`, `kept`, `refused`, `removed` - and ends with:
 

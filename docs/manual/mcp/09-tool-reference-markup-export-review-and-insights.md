@@ -331,7 +331,7 @@ Without a part the file stays as it was: a part you do not ask for adds nothing.
 - **Safe target.** The file is replaced atomically (a temporary file, then a replace), so a reader never sees half a file, and a reader that holds the file open is waited for briefly. An export also removes temporary files a killed earlier write left beside the target. Because it replaces only an empty file or an earlier model, the tool is listed as not destructive, and a client that approves non-destructive local tools by itself calls it without asking.
 - **Progress and cancelling.** A first analysis reports progress per document with a total, then the start of the write. Cancelling leaves the old file in place; an analysis that has started runs on for the next call.
 - **Without a server.** `aicb call export_model --sln <solution> --arg outputPath=<file>` writes the same file from the command line.
-- **Footprints.** With `AICB_FOOTPRINT_DIR` set, a viewer can also show what an agent looked at: every call that names a symbol is recorded with the model's ids (see "Footprints" under "Environment variables").
+- **Footprints.** With `AICB_FOOTPRINT_DIR` set, a viewer can also show what an agent looked at: every call that names a symbol is recorded with the model's ids, and every tool call as a start and an end on a timeline (see "Footprints" under "Environment variables").
 
 ## 9.3 Diff, review and change gates
 

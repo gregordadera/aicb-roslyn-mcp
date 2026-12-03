@@ -48,6 +48,7 @@ aicb init
 | `--force` | off | Overwrite artifacts that are already there. Without it, an existing aicb entry, guard script or wiring entry is left exactly as it is - which is what makes re-running the command safe. For a skill file, `--force` takes over one aicb did not mark as its own, like `aicb skills sync --adopt`; a skill file aicb wrote is kept in step without it. |
 | `--skills <context\|all>` | `context` | `context` writes only `aicb-csharp-context`; `all` additionally writes the `aicb-code-review` / `aicb-code-simplifier` review pair, `aicb-usage-check` and `aicb-smoke-test`. |
 | `--hooks <auto\|none\|all\|claude-code\|codex\|opencode>` | `auto` | Which harnesses get the symbol guard and its wiring. `auto` installs for the harnesses already used in this project; `none` installs no enforcement at all; `all` installs for all three; the three ids name one harness each. |
+| `--trace` | off | Also install the agent trace hook (Claude Code only) for the harnesses this run wires; see "The agent trace hook" below. |
 
 An unknown `--hooks` value is rejected before the directory is even checked, because a typo in your own text does not depend on the file system:
 
@@ -373,6 +374,15 @@ Independently of the installation, the server reports the wiring state to the ca
 
 The hint travels as a JSON field `agentWiring` on the session information and as a leading Markdown comment `<!-- aicb agent wiring: ... -->` on raw-Markdown answers such as `get_context` and `architecture_overview`, which cannot carry a JSON field. The comment leads the first such answer of a session in full and every later one as a single line; in a `batch` the full text goes to the first answer it delivers.
 
+### The agent trace hook
+
+`aicb init --trace` (or `install_agent_hooks` with `trace: true`) also installs `.claude/hooks/aicb-agent-trace.mjs` for Claude Code and wires it in `.claude/settings.json` for the start and end of every tool call, a call the auto mode refused, and the end of a turn. It writes the agent's own tool calls - reads, searches, edits, commands - as timeline events into the folder `AICB_FOOTPRINT_DIR` names, in its own environment or else in the project's `aicb` entry, one file per agent session. The aicb server writes its own calls into the same folder, so a viewer can show one timeline of what the agent did and read, also outside aicb.
+
+- **What it writes per call:** the tool, file paths, a search pattern, a URL or search query, and a command's description or, where it has none, only the program it starts - never file contents, edit texts, tool answers or command arguments.
+- **Never in the way:** it runs in the background and never delays or fails a tool. Without a footprint folder it writes nothing. aicb's own tools are skipped, because the server records them itself.
+- **A call that never ran:** Claude Code reports no end for a refused or blocked call. The hook writes a failed end for a call the auto mode refused, and marks the end of each turn, so a viewer can close what is still open.
+- **Only Claude Code:** Codex and OpenCode get no trace hook; their row says that their tool calls are not recorded. A rerun replaces an older trace script. It is off by default.
+
 ### Installing from inside an agent: `install_agent_hooks`
 
 The MCP tool `install_agent_hooks` is the second entry point for the guard. It writes **only** the guard script and the wiring entry - for Claude Code also the session-start hook that keeps the aicb skills in step - and no `.mcp.json` and no skills; it is the one aicb tool that writes into your project's agent configuration on request.
@@ -382,6 +392,7 @@ The MCP tool `install_agent_hooks` is the second entry point for the guard. It w
 | `sessionId` | yes | A session id, or the absolute `.sln` / `.slnx` / `.slnf` path (self-init) |
 | `harness` | no | `claude-code`, `codex` or `opencode`. Omit it to use the harness the calling MCP client belongs to. An unknown name, or an unnamed client with no `harness` argument, is refused with the list of known ids |
 | `force` | no | Overwrite an existing guard script and rewrite an existing wiring entry (default `false`) |
+| `trace` | no | Also install the agent trace hook (Claude Code only, default `false`); see "The agent trace hook" |
 
 There is no path parameter: the target directory is the one holding the solution the `sessionId` resolves to. The response reports the harness, the project directory, whether the run succeeded, one entry per artifact (path, outcome, detail), and the step the caller has to take next:
 

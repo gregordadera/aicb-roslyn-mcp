@@ -386,6 +386,7 @@ These three tools browse and import the master data of an aicb database rather t
 | `sessionId` | string | yes | - | A session id, or the absolute path to a `.sln`/`.slnx`/`.slnf` file (self-init). |
 | `harness` | string? | no | `null` | Which harness to install for: `claude-code`, `codex` or `opencode`. Omit to install for the harness the calling client belongs to. |
 | `force` | bool | no | `false` | Overwrite an existing guard script and rewrite an existing wiring entry. |
+| `trace` | bool | no | `false` | Also install the agent trace hook (Claude Code only): it writes the agent's own tool calls, never file contents, as timeline events into the `AICB_FOOTPRINT_DIR` folder. |
 
 **Response.**
 - `harness` - the harness id; `harnessName` - its display name (`Claude Code`, `Codex CLI`, `OpenCode`).
@@ -396,6 +397,7 @@ These three tools browse and import the master data of an aicb database rather t
 
 **Notes and limits.**
 - What is written: the guard script and the harness's wiring entry - `.claude/settings.json`, `.codex/hooks.json` or `opencode.json` - and, for Claude Code, also the session-start hook `.claude/hooks/aicb-skill-sync.mjs` with its `SessionStart` entry, which keeps the aicb skill files in step (see "Keeping the skills in step: `aicb skills sync`"); nothing else. No `.mcp.json` and no skills, and only inside the directory of the solution the session refers to. For OpenCode the guard is delivered as a plugin under `.opencode/plugins/` plus the `opencode.json` entry.
+- With `trace=true`, Claude Code also gets `.claude/hooks/aicb-agent-trace.mjs` and its wiring (see "The agent trace hook"). For Codex and OpenCode the answer carries a row that says their tool calls are not recorded. A rerun replaces an older trace script.
 - An existing guard or wiring is kept unless `force=true`, so a re-run cannot silently discard your own edits - an edited exemption list is the obvious thing to lose here.
 - The tool installs for the calling harness by default. If the client announces no name aicb can map to a harness, or you name an unknown one, the call is refused with the list of known harnesses rather than writing a configuration nothing would read.
 - After the call: restart or reconnect the MCP client so it loads the new wiring, then call `refresh_session` so the session stops reporting the guard as missing. The guard runs in the client, which reads its configuration at startup, so it is not active before the reconnect.

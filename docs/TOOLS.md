@@ -638,13 +638,14 @@ Read-only: writes no config or DB row, marks nothing initialized. Needs a live s
 
 ### install_agent_hooks
 
-Install the aicb symbol guard into this project for an agent harness, so a C#-symbol question is REFUSED on a text search and redirected to the tool that answers it. Writes the guard script plus the harness's wiring entry (.claude/settings.json, .codex/hooks.json or opencode.json; for Claude Code also a SessionStart hook that keeps the aicb skill files in step) and nothing else - no .mcp.json, no skills, and only inside the directory of the session's own solution. Omit 'harness' to install for the harness that is calling. An existing guard or wiring is kept unless force=true. Restart or reconnect the client afterwards, then call refresh_session so the session stops reporting the guard as missing.
+Install the aicb symbol guard into this project for an agent harness, so a C#-symbol question is REFUSED on a text search and redirected to the tool that answers it. Writes the guard script plus the harness's wiring entry (.claude/settings.json, .codex/hooks.json or opencode.json; for Claude Code also a SessionStart hook that keeps the aicb skill files in step) and nothing else - no .mcp.json, no skills, and only inside the directory of the session's own solution. Omit 'harness' to install for the harness that is calling. An existing guard or wiring is kept unless force=true. Restart or reconnect the client afterwards, then call refresh_session so the session stops reporting the guard as missing. trace=true also installs the opt-in trace hook (Claude Code only): it writes the agent's own tool calls, never file contents, as timeline events into the AICB_FOOTPRINT_DIR folder.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `sessionId` | string | yes | The session_id returned by analyze_solution. Also takes an absolute .sln/.slnx/.slnf path, analyzed on first use. |
 | `harness` | string \| null |  | Which harness to install for: claude-code, codex or opencode. Omit to use the harness the calling MCP client belongs to. |
 | `force` | boolean |  | Overwrite an existing guard script and rewrite an existing wiring entry. |
+| `trace` | boolean |  | Also install the trace hook, which writes the agent's tool calls into the footprint folder for a viewer's timeline. Off by default. |
 
 ### instantiation_sites
 
