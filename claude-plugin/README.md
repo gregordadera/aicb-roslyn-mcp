@@ -57,7 +57,7 @@ aicb mcp
 - The MCP server records its own tool calls in a local SQLite database for the
   `usage_report` tool. That log never leaves the machine.
 - The plugin itself causes no network access. The one download is the install command
-  above, which you run yourself: the .NET SDK fetches the package (about 40 MB) from
+  above, which you run yourself: the .NET SDK fetches the package (about 45 MB) from
   nuget.org.
 
 Details: [Data, storage and privacy](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/general/10-data-storage-and-privacy.md)
