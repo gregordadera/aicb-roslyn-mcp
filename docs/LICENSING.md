@@ -101,7 +101,8 @@ service for direct third-party use; and building a competing product from the
 software. Reverse engineering is allowed only where mandatory law permits it.
 
 Normal use through the documented interfaces is allowed: connect AICB to MCP
-clients, agent harnesses, scripts, build systems and CI/CD. Consultants may use it
+clients, agent harnesses, scripts, build systems and CI/CD. The local shared server
+(`aicb serve`) that several of your own agents use is normal use. Consultants may use it
 internally while serving clients. You keep all rights in your source code and may
 use, adapt, version and share AICB-generated context, exports, `.aicb.json` sidecars
 and files installed by `aicb init`, subject to rights in the underlying material.
