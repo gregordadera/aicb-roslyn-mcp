@@ -489,7 +489,7 @@ Built-in templates are editable. Saving one sets the `Overridden` pill; `Restore
 
 If the selected template is used by one or more open sessions, a non-blocking hint banner appears: `1 open session uses this template. You can edit it - your changes take effect the next time that session runs.` (or the plural form for several sessions). The template stays fully editable.
 
-Above it, an information banner states when an edit reaches the other hosts: `This app reads a saved template at once, the command line at its next run. A running MCP server keeps the templates it read at its start and applies a change at its next start.` Its tooltip adds that every MCP server (one per AI session) reads the templates once and keeps them, so restart the server or reconnect the agent to apply an edit; the same holds for the expansion strategies a template points to and for the template choice on the `MCP Profiles` page.
+Above it, an information banner states when an edit reaches the other hosts: `This app reads a saved template at once, the command line at its next run. A running MCP server keeps the templates it read at its start and applies a change at its next start.` Its tooltip adds that every MCP server (one per AI session by default, or one shared by several with `aicb mcp --shared`) reads the templates once and keeps them, so restart the server or reconnect the agent to apply an edit; the same holds for the expansion strategies a template points to and for the template choice on the `MCP Profiles` page.
 
 The editor is organized into four sections:
 
