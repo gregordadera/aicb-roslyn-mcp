@@ -4,7 +4,7 @@ Versions follow `Major.Minor.Series.Build`. The build number rises by one for ev
 change that lands, so gaps between published versions are normal - not every build is
 released.
 
-## 0.5.600.1 (unreleased) - A structure model for CodeCivitas, one shared MCP server for all your agents, code notes for code that is unused on purpose, and questions about a single overload
+## 0.5.600.1 (2026-12-04) - A structure model for CodeCivitas, one shared MCP server for all your agents, code notes for code that is unused on purpose, and questions about a single overload
 
 **Who is affected.** Everyone on the MCP server: reconnect your client once, because the descriptions of 34 of the 54 default tools or of their parameters changed: `analyze_solution`, `apply_solution_config`, `assert_absence`, `batch`, `call_graph`, `calls_external`, `coverage_gaps`, `describe_api_surface`, `detect_circular_dependencies`, `evaluate_change_set`, `explain_symbol`, `find_by_attribute`, `find_by_event_subscription`, `find_by_side_effects`, `find_dead_code`, `find_implementations`, `find_overrides`, `find_resource_usages`, `find_symbol`, `find_tests_for`, `find_unresolved_bindings`, `find_usages`, `get_diagnostics`, `impact_of_change`, `install_agent_hooks`, `instantiation_sites`, `measure`, `refresh_session`, `resolve_injection`, `review_context`, `server_info`, `symbol_metrics`, `symbol_signature` and `usage_report`. Several tools outside the default pool changed as well. No tool was removed or renamed, and no parameter was removed or renamed.
 
