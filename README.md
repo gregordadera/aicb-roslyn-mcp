@@ -49,7 +49,7 @@ and the [getting started guide](https://github.com/gregordadera/aicb-roslyn-mcp/
 
 [CodeCivitas](https://github.com/gregordadera/CodeCivitas) turns the map AICB builds into a city you can walk
 through: projects become towns, namespaces districts, types buildings. Your coding agent guides you through it, and
-every building leads to the real code. It is free and open source, and version 0.2.0 is out. It needs AICB 0.5.600.1 or later.
+every building leads to the real code. It is free and open source, and version 0.2.1 is out. It needs AICB 0.5.600.1 or later.
 
 [![CodeCivitas: a C# solution as a city, by day and night, with lenses and the code beside it](docs/assets/codecivitas.jpg)](https://github.com/gregordadera/CodeCivitas)
 
