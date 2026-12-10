@@ -35,7 +35,7 @@ New fields and values:
 
 - **Saved data.** Snapshots and saved sessions written by an earlier version are analyzed again the first time they are reused.
 - **Symbol guard.** A guard that `aicb init` or `install_agent_hooks` installed earlier is kept as it is. To get the new behaviour in test projects (see "MCP tool sets, profiles and agent setup"), run `install_agent_hooks` with `force: true` or `aicb init --force`.
-- **Bundles on mixed versions.** `AICB_MCP_TOOLS=profile,<bundle>` needs aicb 0.5.610.1 or later. An older aicb reads only `lean,<bundle>`, which still works and means the same as before; keep that form in a configuration that older versions also read. The `sap-b1` bundle is new: no older aicb has it under any spelling.
+- **Bundles on mixed versions.** `AICB_MCP_TOOLS=profile,<bundle>` needs aicb 0.5.610.1 or later. 0.5.600.1 reads only `lean,<bundle>`, which still works and means the same as before; keep that form in a configuration that 0.5.600.1 also reads. The `sap-b1` bundle is new: no earlier release has it under any spelling.
 - **Desktop app.** The built-in quality profiles get their new names and descriptions in an existing database, unless you edited or hid them.
 
 ### SAP Business One forms
@@ -106,7 +106,7 @@ New fields and values:
 
 ### MCP tool sets, profiles and agent setup
 
-- `AICB_MCP_TOOLS=profile,<bundle>` keeps the tools of the active MCP profile, still following it as without the variable, and adds the bundle's tools; it works for each connection of the shared server too. `lean,<bundle>` keeps its meaning: the whole lean core plus the bundle, whatever the profile narrows. The sentence that says how to switch a bundle on (in the refusal of a call to a tool of a bundle that is not switched on, in the `enable` of `list_skills` bundles and in `docs`) now names `profile,<bundle>`, for example `profile,model-export`, and, for a bundle an earlier release already had, that an older aicb reads only `lean,<bundle>`.
+- `AICB_MCP_TOOLS=profile,<bundle>` keeps the tools of the active MCP profile, still following it as without the variable, and adds the bundle's tools; it works for each connection of the shared server too. `lean,<bundle>` keeps its meaning: the whole lean core plus the bundle, whatever the profile narrows. The sentence that says how to switch a bundle on (in the refusal of a call to a tool of a bundle that is not switched on, in the `enable` of `list_skills` bundles and in `docs`) now names `profile,<bundle>`, for example `profile,model-export`, with the first release that reads it, and, for a bundle 0.5.600.1 already had, that 0.5.600.1 reads only `lean,<bundle>`.
 - `list_mcp_profiles` says which setting a profile's tool list comes from (`toolSelectionSource`) and which facets, styles and own text its working style draws on (`skillSources`). A profile without a tool selection is described as the default profile's pool.
 - The next tools that each facet suggests in its answers are now all tools of the default pool.
 - `find_god_objects` without `minMembers` lists the classes that the large-class finding of `list_insights` reports under the active quality profile, and `minMembersFrom` names that profile, or says when the profile switches the finding off. Earlier versions used a fixed floor of 25. Pass `minMembers` for a fixed floor, as before.

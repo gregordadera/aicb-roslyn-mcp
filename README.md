@@ -387,7 +387,7 @@ suppression is therefore an explicit review decision, not a way to lower the gat
 ## From semantic engine to human-in-the-loop workspace
 
 The MCP server is currently AICB's most complete and operationally mature
-integration surface. Its 84 registered tools cover semantic navigation, change
+integration surface. Its 85 registered tools cover semantic navigation, change
 impact, dependency injection, test discovery, architecture, quality, context
 packing, review and session management. Profiles expose a curated 54-tool default
 or the 72-tool Full Select set, while sessions, staleness signals and bounded
@@ -638,7 +638,7 @@ The questions an agent asks most, and the tool that answers each one:
 | `prepare_task` | What do I need to read before I edit code for this task? |
 | `server_info` | Is the server running, and which version is it? |
 
-The default tools with their parameters: [docs/TOOLS.md](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/TOOLS.md); all 84: the [MCP server manual](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/mcp/README.md).
+The default tools with their parameters: [docs/TOOLS.md](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/TOOLS.md); all 85: the [MCP server manual](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/mcp/README.md).
 
 ## Tool sets and Agent Skills
 
@@ -647,13 +647,13 @@ The default tools with their parameters: [docs/TOOLS.md](https://github.com/greg
 | Local profile | 30 tools | The tools agents call most, with compact descriptions, for a model whose context window makes every tool definition expensive |
 | Default MCP profile | 54 tools | Curated semantic and structural tools for normal agent work |
 | Full Select profile | 72 tools | Default set plus the measured long tail |
-| Complete server surface | 84 tools | Full Select plus the opt-in session, session-memory, database, API-comparison and model-export tools |
+| Complete server surface | 85 tools | Full Select plus the opt-in session, session-memory, database, API-comparison, model-export and SAP Business One form tools |
 
 Start the Local profile with `aicb mcp --mcp-profile mcp-profile/local` and the
 Full Select profile with `aicb mcp --mcp-profile mcp-profile/full`. Set `AICB_MCP_TOOLS=all` to add
 the opt-in tools as well. The generated [tool reference](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/TOOLS.md) documents
 the default set; the [MCP server manual](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/mcp/README.md)
-documents all 84 tools and their parameters, and alongside them sessions and
+documents all 85 tools and their parameters, and alongside them sessions and
 staleness, profiles, pools and facets, and what `aicb init` writes - twelve
 chapters in Markdown, readable in the browser and by an agent, and also
 published as a [PDF](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/mcp/AICB-MCP-Server.pdf).
@@ -666,10 +666,11 @@ small task-specific `tools/list` is possible. The server's fixed lead-in is
 standing agent guidance, not another selectable tool group. For headless setup,
 `AICB_MCP_TOOLS=methods:<tool>,<tool>,...` exposes exactly the named functions;
 class lists, `lean` and `all` are also supported. A bundle name from `list_skills` adds that bundle's
-tools: `AICB_MCP_TOOLS=lean,model-export` is the 72-tool lean core of Full Select plus `export_model`, which writes the
+tools: `AICB_MCP_TOOLS=profile,model-export` keeps the active profile's tools and adds `export_model`, which writes the
 analyzed structure as one JSON file for a viewer that reads it from disk, and `close_session`, which frees
-a solution's analysis when the viewer is done with it; `lean,api-surface` adds the
-API comparison. Bundle names are the stable spelling for scripts and integrations. Profile and environment changes
+a solution's analysis when the viewer is done with it; `profile,api-surface` adds the API comparison and
+`profile,sap-b1` the SAP Business One form tool. `lean,<bundle>` starts from the 72-tool lean core of Full Select
+instead, and is the only bundle form aicb 0.5.600.1 reads. Bundle names are the stable spelling for scripts and integrations. Profile and environment changes
 take effect at the next server start. `list_skills` shows the resulting in-pool and
 out-of-pool tools. See [profiles, pools and facets](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/docs/manual/mcp/04-profiles-pools-and-facets.md).
 
