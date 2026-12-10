@@ -7,7 +7,7 @@
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-listed-1584ad)](https://registry.modelcontextprotocol.io/?q=io.github.gregordadera%2Faicb-roslyn-mcp)
 [![License](https://img.shields.io/badge/license-custom%20EULA-lightgrey)](https://github.com/gregordadera/aicb-roslyn-mcp/blob/main/EULA.md)
 [![M8ven Verified](https://img.shields.io/badge/M8ven%20Verified-publisher%20verified-4c1)](https://m8ven.ai/mcp/gregordadera-aicb-zb5d9e)
-[![gregordadera/aicb-roslyn-mcp MCP server](https://glama.ai/mcp/servers/gregordadera/aicb-roslyn-mcp/badges/score.svg)](https://glama.ai/mcp/servers/gregordadera/aicb-roslyn-mcp)
+[![Glama MCP server score](https://glama.ai/mcp/servers/gregordadera/aicb-roslyn-mcp/badges/score.svg)](https://glama.ai/mcp/servers/gregordadera/aicb-roslyn-mcp)
 
 **Semantic code intelligence for AI coding agents on C#/.NET.**
 *Before AI changes your code, understand the impact.*
