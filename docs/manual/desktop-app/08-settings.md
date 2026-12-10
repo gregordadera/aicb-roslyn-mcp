@@ -488,7 +488,7 @@ The built-in lists include `None (do not exclude any namespace)`, `BCL default (
 | `Send-Template-Id override (optional)` | empty | A run-template ID used by the `Apply + Send to LLM` action. Empty means the active tab's run template. If the ID is not found, the app silently falls back to the active tab's run template. |
 | `Action mode` | `Direct Apply` | `Direct Apply`: clicking Apply runs the action immediately. `Confirm Dialog`: a confirmation dialog with context information is shown first. A profile chosen on the run template takes precedence over this setting. |
 
-The editor exposes 14 producer switches. The profile model also stores `EnableUnresolvedXamlBinding`, but the current desktop panel has no switch for it; the separate McCabe checkbox controls the long-method rule rather than a fifteenth producer.
+The editor exposes 14 producer switches. The profile model also stores `EnableUnresolvedXamlBinding` and `EnableSapB1FormItemMismatch` (the SAP Business One form item check), but the current desktop panel has no switch for them; `Duplicate` keeps both values in the copy. The separate McCabe checkbox controls the long-method rule rather than a further producer.
 
 Note: an emptied threshold field falls back to its default (`50` for LOC, `10` for complexity, `7` for fat interfaces, `25` for large classes, `5` for parameters).
 
@@ -578,12 +578,13 @@ Under each schema the page says where it shows up in an export, or why it does n
 
 ![Settings > Other File Types](img/gui-settings-other-file-types.png)
 
-The stage itself is **not** configured here. It is chosen per file node in the solution tree (the detail pill on the node) and applied at export, exactly like code nodes. A file left on `Inherit` follows its parent; the default stage applies when nothing overrides it.
+The stage itself is **not** configured here. It is chosen per file node in the solution tree (the detail pill on the node) and applied at export, exactly like code nodes. A SAP Business One form (`.b1f`) appears in the tree as a file node of its own kind. A file left on `Inherit` follows its parent; the default stage applies when nothing overrides it.
 
 | Extensions | Category | Section | Pipeline | Default stage |
 |---|---|---|---|---|
 | `.xaml` | WPF / UI markup | `BUILD_AND_UI_FILES` | XAML structural | `Detailed` |
 | `.csproj` | MSBuild project | `BUILD_AND_UI_FILES` | XML textual | `Normal` |
+| `.b1f` | SAP Business One form | `BUILD_AND_UI_FILES` | SAP B1 form census | `Normal` |
 | `.xml` `.config` `.resx` `.props` `.targets` | XML config / build / resource | `AUXILIARY_FILES` | XML textual | `Source` |
 | `.json` `.yml` `.yaml` | Config / data | `AUXILIARY_FILES` | Plain text | `Source` |
 | `.md` `.txt` `.editorconfig` | Docs / editor config | `AUXILIARY_FILES` | Plain text | `Source` |
@@ -592,6 +593,7 @@ What the stages do, per pipeline:
 
 - **XAML structural** (`.xaml`): `Compact` - root tag plus a one-line summary (for example `<UserControl> <!-- 3 children, 2 attributes -->`); `Normal` - root plus a flat list of direct child tags (no attributes, no nesting); `Detailed` - the full nested structure with all elements and attributes, inter-tag whitespace dropped; `Source` - the raw file content.
 - **XML textual** (`.csproj`, `.xml`, `.config`, `.resx`, `.props`, `.targets`): `Compact` - drops comments, empty groups and non-package item groups; keeps the project root, `TargetFramework` and package references (plain XML gets the comment/whitespace strip); `Normal` - strips XML comments, drops empty groups, collapses inter-tag whitespace and blank lines; `Detailed` - keeps comments and empty groups and only trims inter-tag whitespace and blank lines; `Source` - raw, uncompressed.
+- **SAP B1 form census** (`.b1f`): `Compact` - the form header, its form class and one line per item (UID, type, caption and tab); `Normal` - adds the data sources and, under each item, its data binding, the field the code assigns it to and the event handlers wired to it, with the accesses that do not fit the form listed at the end; `Detailed` - adds parent, `LinkTo`, hidden / disabled, ChooseFromList, valid values and every code site that reaches the item; `Source` - the raw B1 Studio XML, uncompressed. A form is written only when its form class is part of the document.
 - **Plain text** (`.json`, `.yml`, `.yaml`, `.md`, `.txt`, `.editorconfig`): `Compact` - the `Normal` result, then capped at 60 lines with a visible truncation marker (the only stage that drops content - from the tail); `Normal` - trailing whitespace trimmed and runs of blank lines collapsed to one; `Detailed` - trailing whitespace trimmed per line, structure and blank lines kept; `Source` - raw, uncompressed.
 
 ## 8.17 Expansion Strategies

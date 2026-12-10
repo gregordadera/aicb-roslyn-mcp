@@ -71,9 +71,9 @@ Tool '<name>' is not in the active profile - call list_mcp_profiles to see the p
 
 Under a profile that does not serve `list_mcp_profiles` (the built-in `Local`, for example), the message leaves that pointer out: `Tool '<name>' is not in the active profile - restart the server with 'aicb mcp --mcp-profile <id>' to run under a different one.`
 
-A tool of an opt-in bundle gets that bundle's route instead, for example: `Tool 'compare_public_api' is not in the active profile - compare_public_api is in the opt-in bundle 'api-surface': restart aicb mcp with AICB_MCP_TOOLS=lean,api-surface in its environment, or under an MCP profile that enables that bundle (aicb mcp --mcp-profile <profile-id>).` The same sentence appears in the bundle's entry in `list_skills`.
+A tool of an opt-in bundle gets that bundle's route instead, for example: `Tool 'compare_public_api' is not in the active profile - compare_public_api is in the opt-in bundle 'api-surface': restart aicb mcp with AICB_MCP_TOOLS=profile,api-surface in its environment (the active profile's tools plus the bundle; aicb 0.5.610.1 or later, aicb 0.5.600.1 reads only lean,api-surface), or under an MCP profile that enables that bundle (aicb mcp --mcp-profile <profile-id>).` For `sap-b1`, which is new in 0.5.610.1, the sentence has no `lean` clause. The same sentence appears in the bundle's entry in `list_skills`.
 
-**Cause.** The exposed tool set is decided by an MCP profile. The Default profile serves 54 of the 84 registered tools, `Full Select` serves the 72-tool lean core, and `Local` serves 30. The remaining routes are explicit: `compare_public_api` needs the `api-surface` bundle, `export_model` and `close_session` need the `model-export` bundle (or an override), and nine uncatalogued session/memory/database tools are reachable only through `AICB_MCP_TOOLS`.
+**Cause.** The exposed tool set is decided by an MCP profile. The Default profile serves 54 of the 85 registered tools, `Full Select` serves the 72-tool lean core, and `Local` serves 30. The remaining routes are explicit: `compare_public_api` needs the `api-surface` bundle, `export_model` and `close_session` need the `model-export` bundle, `find_sap_form_items` needs the `sap-b1` bundle (or an override), and nine uncatalogued session/memory/database tools are reachable only through `AICB_MCP_TOOLS`.
 
 **Solution.**
 
@@ -81,7 +81,7 @@ A tool of an opt-in bundle gets that bundle's route instead, for example: `Tool 
 2. Restart the server with the profile you want, for example `aicb mcp --mcp-profile mcp-profile/full`. The pin is process-local: it does not change the profile stored in the config DB. The same ids are visible in the GUI under `MCP Profiles`.
 3. There is **no runtime switch**. The active profile is fixed when the server starts, because the tool list must not depend on a previous tool call. Changing it always means a restart.
 
-**`AICB_MCP_TOOLS` - the operator override.** The environment variable `AICB_MCP_TOOLS` takes precedence over the active profile. `all` exposes every registered tool, literal `lean` exposes the 72-tool lean core, a bundle name adds that bundle's tools (`lean,model-export`), `model-export-only` and `model-export-live` select the export host sets, and a comma-separated list narrows the set to those tool classes. Empty or unset means no environment override, so the config file and active profile decide. A list prefixed with `methods:` names individual tools instead of classes.
+**`AICB_MCP_TOOLS` - the operator override.** The environment variable `AICB_MCP_TOOLS` takes precedence over the active profile. `all` exposes every registered tool, literal `lean` exposes the 72-tool lean core, a bundle name adds that bundle's tools (`lean,model-export`, or `profile,model-export` to keep the active profile's tools), `model-export-only` and `model-export-live` select the export host sets, and a comma-separated list narrows the set to those tool classes. Empty or unset means no environment override, so the config file and active profile decide. A list prefixed with `methods:` names individual tools instead of classes.
 
 **`list_mcp_profiles` needs a config DB.** On a server that started without one it answers:
 
@@ -101,9 +101,9 @@ As in the direct refusal, the `list_mcp_profiles` sentence appears only where th
 
 ## 12.4 The agent sent an argument name the tool does not have
 
-This is the most dangerous MCP error class, because one of its two forms produces no error at all. An MCP client binds the arguments it recognizes and drops the rest without a word.
+An MCP client binds the arguments it recognizes and drops the rest without a word. Left alone, a wrong name for an optional parameter would produce no error at all and answer a different question than the one asked, so the server refuses every call that names an argument its tool does not take.
 
-**Form A - the wrong name belongs to a required parameter.** The call fails, and the server makes the failure diagnosable:
+**Form A - the wrong name belongs to a required parameter.** The call fails to bind, and the server makes the failure diagnosable:
 
 ```
 <ExceptionType>: <cause> - This is an ARGUMENT-BINDING failure: the call never reached the tool, so retrying it unchanged fails identically. <tool> takes: <parameters, required marked>. You sent: <...>. Not a parameter of this tool: <...>.
@@ -115,19 +115,19 @@ If the parameter inventory cannot be read, the middle part falls back to:
 Compare your arguments against this tool's input schema in tools/list - argument names are NOT uniform across the tool surface.
 ```
 
-**Form B - the wrong name belongs to an optional parameter.** The call succeeds and answers a **different question** than the one asked. The server therefore appends a disclosure to every successful answer that contains an argument it does not declare:
+**Form B - the wrong name is not a parameter at all.** The call is refused before the tool runs:
 
 ```
-<!-- ignored-arguments: <names> are not parameters of <tool> and had NO effect on this answer - it was computed as if they had not been sent. <tool> takes: <parameters>. -->
+The call was refused rather than answered without it: <names> is not a parameter of <tool>, and an answer that ignored it would answer a different question than the one asked. <tool> takes: <parameters, required marked>. Call again with the parameter you meant, or without the argument.
 ```
 
-Read that comment literally: the answer is correct **for the call as it was bound**, not for the call as it was meant.
+Inside `batch` and `measure` only the sub-query that sent the name is refused (`ok: false` with this message as its `error`); the others still answer.
 
-**Example.** A query that used `namespaceFilter` on `find_by_concurrency_risk` returned the solution-wide answer and reported `scope: "solution"`, including matches from the namespaces the caller believed were excluded. The parameter is called `scope`. With the correct name the same query is restricted to the intended namespace.
+**Example.** A query that used `namespaceFilter` on `find_by_concurrency_risk` would, answered as bound, have returned the solution-wide answer with `scope: "solution"`, including matches from the namespaces the caller believed were excluded. The parameter is called `scope`; the refusal says so before any answer is computed.
 
-**What to do.** Compare the parameter names you (or your agent) sent with the ones the tool publishes. The exact inventory is in the failure message, in the `ignored-arguments` comment, or in `tools/list`. The server also accepts `symbol` as an alias for several symbol-shaped parameters, including `interfaceName`, `typeName`, `query`, `interface`, `methodName` and `method`, and rewrites it silently; `usage_report` counts those rewrites as `aliasApplied`.
+**What to do.** Compare the parameter names you (or your agent) sent with the ones the tool publishes. The exact inventory is in the error message or in `tools/list`. The server also accepts `symbol` as an alias for several symbol-shaped parameters, including `interfaceName`, `typeName`, `query`, `interface`, `methodName` and `method`, and rewrites it silently; `usage_report` counts those rewrites as `aliasApplied`.
 
-**Limits of the disclosure.** Up to 8 dropped names are listed, each reduced to identifier characters and capped at 64 characters. The disclosure stays silent for a tool that is unknown or publishes no arguments - a half-known inventory would accuse the caller on the strength of a failed lookup. The failure message caps the echoed cause and the parameter inventory at 400 characters each.
+**Limits of the refusal.** Up to 8 unknown names are listed, each reduced to identifier characters and capped at 64 characters. The server does not refuse for a tool that is unknown or publishes no arguments - a half-known inventory would accuse the caller on the strength of a failed lookup. The failure message caps the echoed cause and the parameter inventory at 400 characters each.
 
 ## 12.5 `MCP error -32000: Connection closed`
 
@@ -368,8 +368,8 @@ Several fields answer specific questions:
 
 - `errorClasses` - the exception-type histogram behind a tool's errors. `McpException` is a **guided** failure the tool raised on purpose (an expired session, an unknown policy token); any other type is a defect suspicion worth chasing.
 - `errorSamples` - per tool, one recent message per exception class, cut to 160 characters, with quoted values, paths and ids masked.
-- `argumentBindingErrors` - how often a caller named an argument the tool does not have, or passed a value of the wrong type, so the call never reached the tool. This is neither a defect nor a refusal; it shows where a tool's argument surface confuses callers.
-- `ignoredArgumentCalls` - per tool, how often a call answered although it sent an argument the tool does not have, so that argument had no effect.
+- `argumentBindingErrors` - how often a caller named an argument the tool does not have, or passed a value of the wrong type, so the call never reached the tool. This is not a defect of the tool; it shows where a tool's argument surface confuses callers.
+- `ignoredArgumentCalls` - per tool, how often a `batch` or `measure` call answered while one of its sub-queries was refused for an argument its tool does not have.
 - `clientSessions` - how many client connections the calls came from; `distinctSessions` counts session references, and every chat that passes the same solution path shares one.
 - `aliasApplied` - how often a tool was called with an accepted alias instead of the real parameter name.
 - `protocolVersions` and `clientEras` - the share of calls per protocol revision, and an (era × client) cross-tab. A null protocol version means the row predates this instrumentation (also reported as `preInstrumentationCalls`) and belongs in the denominator; a null client name means the client did not identify itself. `clientEras` is capped at 50 groups.
@@ -421,7 +421,7 @@ The guards, in the order a call passes them:
 
 1. **Load gate.** A call that joins a load another call already started waits for it, as the starter does. `analyze_solution`, and a wait while no load is running, waits up to `AICB_MCP_LOAD_WAIT_MS` (default 45 s) and then reports what is holding it instead of blocking mutely.
 2. **Profile guard.** A tool outside the active profile is refused with the message in "Tool `<name>` is not in the active profile". The same rule applies per sub-query inside `batch` and `measure`.
-3. **Argument binding.** A missing required argument or an unknown argument name produces the binding-failure message; a dropped optional argument is disclosed on the successful answer as `ignored-arguments`.
+3. **Argument binding.** A missing required argument produces the binding-failure message; an argument name the tool does not take refuses the call with a message that lists the tool's real parameters.
 4. **Tool failure.** Any other exception from a tool is wrapped so that its type, cause and remedy reach you instead of the bare "An error occurred invoking '<tool>'". `McpException` messages and cancellations pass through unchanged. The generic remedy is `Retry the call (optionally after refresh_session, which rebuilds the analysis); if it persists, the cause above is the thing to report.`
 5. **`dbPath` guard.** Tools that need a database reject an empty path and a path that names a directory, as described above.
 6. **Zero-hit steer.** A symbol query that resolves to nothing adds a `nearest` suggestion naming the closest declared symbol, so a typo is distinguishable from a real empty result. Tools that report a resolution kind use `resolvedKind: "not_found"` for the same purpose. A tool whose empty answer is a legitimate measurement (for example a complexity ranking with nothing above the floor) does not get a suggestion.
@@ -430,10 +430,10 @@ Numeric limits you may meet in practice:
 
 | Limit | Value |
 |---|---|
-| Registered tools / default profile / `Full Select` / `Local` | 84 / 54 / 72 / 30 tools |
+| Registered tools / default profile / `Full Select` / `Local` | 85 / 54 / 72 / 30 tools |
 | `batch` and `measure` sub-queries per call | 16 |
 | `batch` response budget | ~9,000 tokens |
-| Read-only tools dispatchable through `batch` and `measure` | 49 |
+| Read-only tools dispatchable through `batch` and `measure` | 50 |
 | Slice-tool budget (`get_context`, `explain_symbol`, `pack_for_task`, `prepare_task`) | default ceiling 10,000 tokens; an explicit `budget` is floored at 8,000 |
 | Host inline rendering limit (a larger slice is written out instead of returned inline) | ~50,000 characters |
 | `get_diagnostics` list | capped at 200 |

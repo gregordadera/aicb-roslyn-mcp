@@ -35,7 +35,7 @@ Six categories are always listed, even at count 0: `Code Quality`, `Security`, `
 | `Code Quality` | Complexity hotspots, long methods, dead private methods, fat interfaces, large classes, anti-patterns, deprecated APIs, LINQ in a loop, reflection usage, multi-concern hotspots, findings from the latest LLM run |
 | `Security` | Methods that call security-sensitive external APIs, such as insecure deserializers, process execution or dynamic assembly loading |
 | `Async` | Missing `Async` suffix on task-returning methods, async methods without a cancellation token |
-| `Design` | Unused types, public mutable fields, methods with many parameters, layer violations, event-subscription concentration, unresolved XAML bindings |
+| `Design` | Unused types, public mutable fields, methods with many parameters, layer violations, event-subscription concentration, unresolved XAML bindings, SAP Business One form item accesses that do not fit their form |
 | `Architecture` | Circular namespace dependencies, breaking changes to the public contract |
 | `Other` | The catch-all row for findings that do not map to a named category (for example build/UI hints); the shipped heuristics do not currently produce one |
 | `Compression` | Only shown if a finding maps to it; not produced by the shipped heuristics |
@@ -92,7 +92,7 @@ The row is multi-select; no active chip means "all severities". The `All` chip (
 
 After the run the page header also names the quality profile it used, `Profile: <Name>`, left of `Analyze Solution`. Its tooltip reads `Quality profile used by the last analysis. The active template's profile wins over the one chosen in Settings.` This matters when a template pins a profile: the built-in `Onboarding` and `Documentation` templates pin a profile that switches the producers off, and an empty result then says nothing about the solution. A result restored from an earlier run shows no profile, because which profile that run used is not stored; the label appears once the background recomputation (see "Automatic runs") or your next run replaces the restored result.
 
-A run evaluates the 24 analyzer rules in the shipped configuration. The active Quality Profile can switch individual exposed rules off, so the effective set depends on your profile. The rule catalog and the profile options are described in "Insights: the code quality catalog" in the General manual; the profile itself is edited under `Settings` → `Quality Profiles`. The first-run card points there as well: `Configure producer toggles + thresholds under Quality Profiles in Settings.` LLM findings are promoted from a model run rather than evaluated by this analysis run.
+A run evaluates the 25 analyzer rules in the shipped configuration. The active Quality Profile can switch individual exposed rules off, so the effective set depends on your profile. The rule catalog and the profile options are described in "Insights: the code quality catalog" in the General manual; the profile itself is edited under `Settings` → `Quality Profiles`. The first-run card points there as well: `Configure producer toggles + thresholds under Quality Profiles in Settings.` LLM findings are promoted from a model run rather than evaluated by this analysis run.
 
 ![The first-run card of the Insights tab](img/gui-insights-first-run.png)
 

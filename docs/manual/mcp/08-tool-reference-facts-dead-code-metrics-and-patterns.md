@@ -53,14 +53,14 @@ The eight effect tokens:
 |---|---|
 | `io` | Filesystem and stream access. A `System.IO` type counts on contact, not on topic: path strings (`Path`), glob matching (`FileSystemName`) and the in-memory streams and readers (`MemoryStream`, `StringReader`, `StringWriter`) carry no effect, while `File`, `Directory`, `FileStream`, `FileInfo`, `StreamReader` and `StreamWriter` do. |
 | `network` | HTTP, socket, mail and cloud-storage calls. A `System.Net` type counts on contact, not on topic: addresses, cookie and header containers, credential holders, the HTTP and mail message surfaces and all of `System.Net.Mime` carry no effect, while `Dns`, `Sockets`, `WebClient`, `SmtpClient`, `HttpClient`, `HttpContent` and similar clients do. |
-| `database` | Database drivers and ORMs, for example ADO.NET and `System.Data`, EF Core, Dapper, `Microsoft.Data.Sqlite`, Npgsql, MongoDB and Cosmos, and the clients of hosted search stores - Elasticsearch, OpenSearch (low-level client), Algolia and Azure AI Search. Their request builders, queries and response types carry no effect. |
+| `database` | Database drivers and ORMs, for example ADO.NET and `System.Data`, EF Core, Dapper, `Microsoft.Data.Sqlite`, Npgsql, MongoDB and Cosmos, and the clients of hosted search stores - Elasticsearch, OpenSearch (low-level client), Algolia and Azure AI Search. Their request builders, queries and response types carry no effect. Calls into `System.Data` itself are judged per member: the ADO.NET interfaces (`IDbConnection`, `IDbCommand`, `IDataReader`, ...), `DataTable.Load`/`DataSet.Load` and the reader reads by column name (`reader.GetString("Name")`) count here; `WriteXml`, `ReadXml`, `WriteXmlSchema`, `ReadXmlSchema` and `InferXmlSchema` with a file name count as `io`; in-memory calls such as `Clone`, `NewRow` and `Select` carry no effect. |
 | `serialization` | (De)serializer calls, for example `System.Text.Json`, Newtonsoft.Json, `XmlSerializer`, data contracts, MessagePack, protobuf and YamlDotNet. |
 | `logging` | Logger calls, for example `Microsoft.Extensions.Logging`, Serilog, NLog and log4net. |
 | `cache` | Calls into an external cache API, for example `Microsoft.Extensions.Caching`, StackExchange.Redis, EasyCaching or FusionCache. A cache a type holds in memory is not an outside-world effect and is never classified here. |
 | `messaging` | Message-bus and queue clients, for example MassTransit, RabbitMQ, Azure Service Bus/Event Grid/Queues, Kafka, NATS, MediatR and Amazon SQS/SNS. |
 | `unknown` | An external call that no classification rule matched - an unanalyzable third-party member, reported so the gap is visible instead of reading as pure. |
 
-**Response.** `scope`, `note`, `effect`, `purity`, `methodsScanned`, `methodsScannedNote` (on `purity="pure"` only), `matches`, `availableEffects` and `testMatchesFiltered`. Each hit carries the method's `name`, `declaringType`, `namespace` and its `effects` list.
+**Response.** `scope`, `note`, `effect`, `purity`, `methodsScanned`, `methodsScannedNote` (on `purity="pure"` only), `matches`, `availableEffects` and `testMatchesFiltered`. Each hit carries the method's `name`, `declaringType`, `namespace` and its `effects` list, and `writes` where it applies: the `io` and `database` effects of the hit for which a known write call was found, in its own body or in a method it calls (for example `File.WriteAllText`, `ExecuteNonQuery`, `SaveChanges`, Dapper's `Execute` and `Insert`, EF Core's `ExecuteUpdate` and `ExecuteDelete`). An effect missing from `writes` is no proof that the method only reads. With an `effect` filter, each hit also says where that effect comes from: `effectSource` is `own-body`, `call` (with `via`, the method it arrives through) or `unrecorded`.
 
 **Notes.**
 
@@ -93,7 +93,7 @@ Finds the production methods that call an external (non-solution: BCL or third-p
 - Two stored facts back the tool: external method invocations (keys such as `System.IO.File.ReadAllText(string)`) and external property reads (such as `System.DateTime.UtcNow`). The `global::` prefix is stripped before matching and display.
 - The scan set includes every property, indexer and event accessor and every constructor with a body as a unit of its own; a member initializer counts toward the constructor that runs it. An expression-bodied getter `=> DateTime.UtcNow` is therefore a read site under its own name.
 - On an unscoped query each file of top-level statements is one unit as well, listed as `<path>/Program.cs (top-level)` with no declaring type and no namespace, with its calls and reads split as for a method and a local function among the statements included; `methodsScanned` counts it once. A namespace-scoped query stays methods-only. On a session recalled from a snapshot stored before these units were recorded, the answer carries `TOP-LEVEL EFFECTS NOT KNOWN`.
-- The pattern is open vocabulary: an empty result is not a misspelling and there is no suggestion field. Empty is a strong statement but not an absolute one - an external field read (`string.Empty` and other value carriers, deliberately excluded as audit-irrelevant) and a bare `new X()` are not recorded either.
+- The pattern is open vocabulary: an empty result is not a misspelling and there is no suggestion field. Empty is a strong statement but not an absolute one - an external field read (`string.Empty` and other value carriers, deliberately excluded as audit-irrelevant) and a bare `new X()` are not recorded either (`instantiation_sites` finds the creations of a type).
 - An empty answer that is only the test filter's doing says so instead of claiming nothing matched, and points you to `includeTests=true`. `testMatchesFiltered` tells you how many matching methods were dropped.
 - A leading note appears on any answer, empty or not, when the analysis run failed to resolve some projects' references: an unresolved call records no external key at all, so the index is short by ordinary calls.
 - The list is capped at 200.
@@ -416,17 +416,18 @@ Finds "god object" candidate classes - a class with too many members, a Single R
 | Parameter | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `sessionId` | string | yes | - | The session id or a solution path. |
-| `minMembers` | integer | no | `25` | The member-count floor: only classes with at least this many members are listed. Values below 1 are raised to 1. Raise it, for example to 40, for only the worst offenders; lower it to explore. |
+| `minMembers` | integer | no | - | The member-count floor: only classes with at least this many members are listed. Values below 1 are raised to 1. Raise it, for example to 40, for only the worst offenders; lower it to explore. Omitted, the floor is the boundary of the `quality-large-classes` finding: one above the active quality profile's threshold (26 members in the built-in profile), so the tool lists the classes that finding reports. |
 | `scope` | string | no | `solution` | `solution`, a namespace prefix or a type's full name. |
 | `includeTests` | boolean | no | `false` | Include test-project types. |
 
-**Response.** `scope`, `minMembers`, `classesScanned`, `matches` and `testMatchesFiltered`. Each match carries `name`, `namespace`, the total `members` and the breakdown `methods`, `properties` and `fields`. Ranked by member count descending, capped at 200.
+**Response.** `scope`, `minMembers`, `classesScanned`, `matches` and `testMatchesFiltered`, and `minMembersFrom` when the floor came from the quality profile: it names the profile, and says so when that profile switches the finding off. Each match carries `name`, `namespace`, the total `members` and the breakdown `methods`, `properties` and `fields`. Ranked by member count descending, capped at 200.
 
 **Notes.**
 
 - Only classes are considered; records, structs and interfaces are excluded, as in the quality finding.
 - The member count is the class's declared methods plus properties plus fields. A partial class is one row, its members summed over all its declarations, as in the `quality-large-classes` finding; `classesScanned` counts it once. Constructors, operators and source-generated properties are deliberately not counted.
 - The floor is inclusive: a class with exactly `minMembers` members is listed.
+- Without `minMembers` the tool reads the active quality profile from the server's default configuration database, which is upgraded on open if it is older; pass `minMembers` to stay without a database.
 - On a ranked answer, a non-zero `testMatchesFiltered` is a warning about the top of the list, not only about its length: the filter can remove the largest class of all while the remaining list still looks complete.
 - Works on a recalled session.
 
@@ -496,15 +497,16 @@ Detects circular namespace dependencies - groups of namespaces that depend on ea
 | `sessionId` | string | yes | - | The session id or a solution path. |
 | `scope` | string | no | `solution` | `solution` reports every cycle; a namespace prefix narrows the report to cycles that touch it. The analyzed graph stays the whole solution, so `namespacesScanned` does not change. |
 | `includeTests` | boolean | no | `false` | Include test projects. Off by default, because a test-to-production reference is one-way and not an architecture cycle. |
+| `pair` | string | no | - | A directed namespace pair, `'From.Namespace -> To.Namespace'` as an edge names it. The answer then lists every type reference that crosses that boundary under `pair`, not only the one witness. Matched exactly as the edge prints it, whatever `scope` is. A malformed pair, or a namespace paired with itself, is refused. |
 
-**Response.** `scope`, `namespacesScanned`, `cyclesFound` and `cycles`. Each cycle lists the participating `namespaces`, its `size`, the `projects` in which they are declared, `edgeCount` and the witness `edges`. Each witness carries `fromNamespace`, `toNamespace`, `fromType`, `toType` and `typeEdgeCount`, and `docCrefOnly: true` where only a documentation comment makes the edge; the cycle carries `spansMultipleProjects` and, where such edges occur, `docCrefOnlyEdgeCount`. A documentation-only edge still counts toward the cycle.
+**Response.** `scope`, `namespacesScanned`, `cyclesFound` and `cycles`. Each cycle lists the participating `namespaces`, its `size`, the `projects` in which they are declared, `edgeCount` and the witness `edges`. Each witness carries `fromNamespace`, `toNamespace`, `fromType`, `toType` and `typeEdgeCount`, and `docCrefOnly: true` where only a documentation comment makes the edge; the cycle carries `spansMultipleProjects` and, where such edges occur, `docCrefOnlyEdgeCount`. A documentation-only edge still counts toward the cycle. With the `pair` parameter the answer adds `pair`: `fromNamespace`, `toNamespace`, `inCycle`, `typeEdges` (each `fromType` and `toType`, the witness first), `typeEdgeCount`, `docCrefOnly` (only when every reference is in documentation alone) and `unscannedNamespaces` (a side no scanned type declares, so its zero says nothing). Without `pair` the answer is unchanged.
 
 **Notes.**
 
 - Each reported cycle is a strongly connected component of at least two namespaces, listing the participating namespaces plus witness type-to-type edges, one per directed namespace pair, that show why each link exists.
 - Objects created inside method bodies and methods passed as delegates count as type uses, so a cycle can run through them; a record's compiler-generated `IEquatable<Self>` and an attribute on a local function or lambda are no dependencies.
 - Each cycle's witness type pair is picked in a stable way, so a growing codebase moves a listed witness only where the new reference sorts in.
-- Read the witnesses as examples, not as a work list: `edgeCount` counts directed namespace pairs, and each witness carries `typeEdgeCount` - how many distinct type-to-type references cross that one boundary. Where `typeEdgeCount` is 1, the example is the inventory; where it is higher, breaking the shown reference leaves the namespace edge standing and the next reference surfaces.
+- Read the witnesses as examples, not as a work list: `edgeCount` counts directed namespace pairs, and each witness carries `typeEdgeCount` - how many distinct type-to-type references cross that one boundary. Where `typeEdgeCount` is 1, the example is the inventory; where it is higher, breaking the shown reference leaves the namespace edge standing and the next reference surfaces - ask again with `pair` for the full list of that boundary.
 - A cycle inside one assembly is pure namespace organization and can be refactored freely. A cycle that spans assemblies means a namespace is reused across assembly boundaries - a different and often more telling situation, since project-reference cycles are compiler-forbidden.
 - Namespace edges are derived from fully qualified facts, so a same-named type in two namespaces is never conflated, and external references are ignored. Only cycles inside the solution are reported.
 - A clean, well-layered codebase returns zero cycles. That empty result is itself a useful signal.

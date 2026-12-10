@@ -1,6 +1,6 @@
 # AICB - MCP Server
 
-The complete reference, one file per chapter. Describes AICB V0.5.600.1.
+The complete reference, one file per chapter. Describes AICB V0.5.610.1.
 
 The same text as one printable document: [AICB-MCP-Server.pdf](AICB-MCP-Server.pdf).
 
@@ -15,7 +15,7 @@ The same text as one printable document: [AICB-MCP-Server.pdf](AICB-MCP-Server.p
     - [1.6 Clients and protocol revisions](01-overview-and-connecting-a-client.md#16-clients-and-protocol-revisions)
     - [1.7 Server identity and handshake metadata](01-overview-and-connecting-a-client.md#17-server-identity-and-handshake-metadata)
     - [1.8 What your agent reads at the handshake](01-overview-and-connecting-a-client.md#18-what-your-agent-reads-at-the-handshake)
-    - [1.9 Unknown arguments are disclosed, not rejected](01-overview-and-connecting-a-client.md#19-unknown-arguments-are-disclosed-not-rejected)
+    - [1.9 Unknown arguments are refused](01-overview-and-connecting-a-client.md#19-unknown-arguments-are-refused)
 2. [Setting up an agent: aicb init](02-setting-up-an-agent-aicb-init.md)
     - [2.1 What it writes at a glance](02-setting-up-an-agent-aicb-init.md#21-what-it-writes-at-a-glance)
     - [2.2 Before you run it](02-setting-up-an-agent-aicb-init.md#22-before-you-run-it)
@@ -55,7 +55,7 @@ The same text as one printable document: [AICB-MCP-Server.pdf](AICB-MCP-Server.p
     - [5.3 `measure`: size an answer before you pull it](05-calling-tools-conventions-batch-and-aicb-call.md#53-measure-size-an-answer-before-you-pull-it)
     - [5.4 `aicb call`: one-shot invocation without a server](05-calling-tools-conventions-batch-and-aicb-call.md#54-aicb-call-one-shot-invocation-without-a-server)
     - [5.5 Parameter aliases](05-calling-tools-conventions-batch-and-aicb-call.md#55-parameter-aliases)
-    - [5.6 Silently dropped arguments](05-calling-tools-conventions-batch-and-aicb-call.md#56-silently-dropped-arguments)
+    - [5.6 Arguments a tool does not take](05-calling-tools-conventions-batch-and-aicb-call.md#56-arguments-a-tool-does-not-take)
     - [5.7 Which tools write](05-calling-tools-conventions-batch-and-aicb-call.md#57-which-tools-write)
     - [5.8 Recurring conventions across the catalog](05-calling-tools-conventions-batch-and-aicb-call.md#58-recurring-conventions-across-the-catalog)
 6. [Tool reference: orientation, sessions and symbols](06-tool-reference-orientation-sessions-and-symbols.md)

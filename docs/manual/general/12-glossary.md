@@ -26,7 +26,7 @@ This glossary explains the terms this manual uses. UI labels, tool names, parame
 
 **Built-in** - A master entry that ships with the product. A built-in can be edited; editing marks it `Overridden` and keeps the original, which `Restore Built-In` brings back.
 
-**Bundle** - An opt-in group of tools outside the task facets. The product ships two: `api-surface` (the public-API compatibility tools) and `model-export` (`export_model` and `close_session`). Enable one per MCP profile or through `AICB_MCP_TOOLS`, for example `lean,model-export`.
+**Bundle** - An opt-in group of tools outside the task facets. The product ships three: `api-surface` (the public-API compatibility tools), `model-export` (`export_model` and `close_session`) and `sap-b1` (`find_sap_form_items`, SAP Business One forms; new in 0.5.610.1). Enable one per MCP profile or through `AICB_MCP_TOOLS`, for example `profile,model-export` (the active profile's tools plus the bundle; aicb 0.5.610.1 or later) or `lean,model-export` (the lean core plus the bundle; the only form aicb 0.5.600.1 reads).
 
 ## 12.2 C
 
@@ -102,7 +102,7 @@ This glossary explains the terms this manual uses. UI labels, tool names, parame
 
 **Insight** - A finding of the built-in code-quality analysis: a place where aicb found something worth mentioning, with a severity, a category and one or more sites. Shown in the `Insights` tab and returned by `list_insights` / `get_insight`; also rendered into the output section `QUALITY_FINDINGS`.
 
-**`inPool` / `outOfPool` / `uncatalogued`** - The pool states of MCP tools. The **pool** is what the active profile exposes right now. `inPool.core` are the tools in every profile, `inPool.extras` the rest of the exposed set, `outOfPool` tools that exist but are not exposed (a name there proves the tool is real), and `uncatalogued` tools that no menu and no bundle names and that only `AICB_MCP_TOOLS` can expose. `list_skills` reports the current split; the server registers 84 tools in total.
+**`inPool` / `outOfPool` / `uncatalogued`** - The pool states of MCP tools. The **pool** is what the active profile exposes right now. `inPool.core` are the tools in every profile, `inPool.extras` the rest of the exposed set, `outOfPool` tools that exist but are not exposed (a name there proves the tool is real), and `uncatalogued` tools that no menu and no bundle names and that only `AICB_MCP_TOOLS` can expose. `list_skills` reports the current split; the server registers 85 tools in total.
 
 **Layer** - An architecture layer such as `Domain`, `Application` or `Infrastructure`.
 
@@ -284,7 +284,7 @@ Four pairs cause most of the confusion in this product. Read these first; the ta
 | `Block` | a handshake block | the `staleness` trailer of an answer |
 | `Drift` | - ambiguous | `CONFIG DRIFT`, `VERSION DRIFT`, `ANALYZER DRIFT`; staleness |
 | `Slot` | a rendering or template slot | the `slot` parameter alias (an older name for `facet`) |
-| `Bundle` | an opt-in tool group (`api-surface`, `model-export`) | the rendered context document |
+| `Bundle` | an opt-in tool group (`api-surface`, `model-export`, `sap-b1`) | the rendered context document |
 | `Dispatch` | running several queries in one `batch` or `measure` round trip | interface dispatch (a C# call through an interface) |
 | `Omission` | the handshake rule for unexposed tools | an oversized `batch` result omitted with a pointer |
 

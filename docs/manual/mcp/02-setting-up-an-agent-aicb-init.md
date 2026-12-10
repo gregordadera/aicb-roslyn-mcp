@@ -190,7 +190,7 @@ It is a Node.js script that the harness runs before a tool call (`PreToolUse` in
 
 ### The one thing it refuses
 
-A **Grep** call whose pattern is a single C# symbol - a PascalCase identifier of three or more characters (optionally starting with `I`), or a `Type.Member` pair - is denied, unless one of the three exits below applies. The agent does not get search results; it gets this message:
+A **Grep** call whose pattern is a single C# symbol - a PascalCase identifier of three or more characters (optionally starting with `I`), or a `Type.Member` pair - is denied, unless one of the four exits below applies. The agent does not get search results; it gets this message:
 
 ```text
 aicb-guard: this is a C# SYMBOL query (pattern='<pattern>'). grep misses overloads,
@@ -206,15 +206,16 @@ not cover your question, this Grep is allowed once that aicb call is made.
 
 The last sentence appears in Claude Code only, the one harness whose session record the guard can read.
 
-This is the only hard block, and it has three exits (see below). A shell command is never hard-blocked, because a shell command can do anything - `Bash` calls that look like a symbol sweep only get a note.
+This is the only hard block, and it has four exits (see below). A shell command is never hard-blocked, because a shell command can do anything - `Bash` calls that look like a symbol sweep only get a note.
 
 Note: the message names the tools in the `mcp__aicb__...` form that Claude Code uses. Other harnesses may present the same tools without that prefix; the agent should use whatever form its own tool list shows.
 
-### Three ways past the refusal
+### Four ways past the refusal
 
 - **After an aicb call on the same name** (Claude Code): when the agent that is asking - the main agent, or a subagent for itself - has already called an aicb tool with the symbol in its arguments, the Grep is allowed with the note `aicb-guard: '<pattern>' allowed - this session already asked aicb about it (<tool>). A text search on top is fine when that answer did not cover the question. ...`. A failed call counts; a session or file path among the arguments does not. The exit is for the agent that asked aicb first and needs more than the answer gave.
 - **Where aicb is not available** (every harness): when the session record shows that aicb's tools were removed or its server failed, or, without such a record, when no configuration file the harness reads mentions aicb at all, the Grep is allowed with the note `aicb-guard: '<pattern>' allowed - aicb is not available here (<reason>), so a text search is the only search there is. ...`. Any mention of aicb in those files counts as available, so in doubt the guard refuses.
 - **Where the search targets another solution**: when the `path` of a Grep-tool search (Claude Code, OpenCode) lies in another solution, or in no solution at all, the Grep is allowed with the note `aicb-guard: '<pattern>' allowed - the search path lies outside this solution (in another solution, or in no solution at all), and aicb answers for this solution only.` A path that does not exist, or one that contains the project directory, still counts as a search of this solution. A shell search whose targets all lie outside this solution is allowed without a note.
+- **Inside a test project**: when the search targets a test project - one that references the test SDK, sets `IsTestProject`, or whose name ends in `Test` or `Tests` - the Grep is allowed with a note that points at the semantic tools for usage questions. A folder that holds production and test projects side by side is still guarded. A guard script a project already has is kept as it is, so a guard installed by an earlier version gets this exit with `aicb init --force`.
 
 ### What it only warns about
 
@@ -222,7 +223,7 @@ Note: the message names the tools in the `mcp__aicb__...` form that Claude Code 
 |---|---|
 | `Grep` with a multi-name alternation (`A\|B\|C`), every branch symbol-shaped | Allows, with a note: no MCP tool accepts a multi-name pattern, and the one-call semantic form is `batch` with several `find_usages` sub-queries |
 | `Grep` with a mixed alternation (symbol-shaped and plain-text branches) | Allows, with a note naming the symbol branches |
-| `Grep` on a single symbol after an aicb call on that name, where aicb is not available, or in another solution | Allows, with a note naming the reason (see "Three ways past the refusal") |
+| `Grep` on a single symbol after an aicb call on that name, where aicb is not available, in another solution, or inside a test project | Allows, with a note naming the reason (see "Four ways past the refusal") |
 | `Bash` with `grep`, `rg` or `findstr` on a symbol-shaped pattern | Allows, with a note preferring the semantic tools |
 | First `Edit`, `Write` or `MultiEdit` on a `.cs` file in a session | Allows, with a reminder to run `impact_of_change` first and `refresh_session` + `get_diagnostics` after |
 | Codex `apply_patch` touching a `.cs` file | The same reminder, once per session (shared with the edit reminder) |
@@ -333,6 +334,8 @@ warning: "aicb" is installed 2 times. Every MCP client starts the FIRST one; upd
   ignored C:\Users\you\.dotnet\tools\aicb.exe - .NET tool (dotnet tool install -g aicb-roslyn-mcp)
   Keep one. With the desktop app: keep the installer and run 'dotnet tool uninstall -g aicb-roslyn-mcp' (installed before 0.5.465.11: 'dotnet tool uninstall -g AIContextBuilder'). Without it: uninstall "AI Context Builder" in Windows Settings > Apps.
 ```
+
+If the folder holds SAP Business One forms (`.b1f` files; build output, `.git`, `.vs`, `.claude`, `node_modules`, `packages`, `TestResults` and linked folders are not searched), the run also offers the opt-in bundle `sap-b1`, whose tool `find_sap_form_items` is not in the default tool list: for each server list it wired, it prints the `AICB_MCP_TOOLS` setting to add, in that list's own syntax. Where an entry already serves the bundle it says so, and where every entry does, it only says that the bundle is already enabled. It writes nothing for this - adding the setting is your choice.
 
 The run ends with the step it cannot take for you:
 

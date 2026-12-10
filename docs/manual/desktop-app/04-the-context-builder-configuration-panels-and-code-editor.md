@@ -317,8 +317,8 @@ The two share the word "detail", but they have nothing to do with each other:
 The inspector shows the selected symbol in blocks, and each block hides itself when it is empty:
 
 - the title line `Details` plus the symbol name;
-- a kind pill and, when available, an accessibility pill;
-- the signature in monospace;
+- a kind pill and, when available, an accessibility pill in C# spelling (`protected internal`, `private protected`; none for an explicit interface implementation);
+- the signature in monospace - for a method the same form `symbol_signature` gives: an explicit interface implementation with its interface in front of the name and no `private`, and a generic method with its `where` clauses;
 - the XML doc summary;
 - `Namespace:`, `Declared in:` and `Base:`;
 - `Interfaces`;

@@ -124,7 +124,7 @@ For the selected branch there are six sub-tabs. A small dot in a tab header mark
 
 ### `Changes` - the proposed file states
 
-Above the file list a summary line states how many files the answer proposed and how many were resolved against the working tree: `<n> file(s) proposed, <m> resolved against the working tree.` If the answer did not use the expected block form, the summary says so instead: `This answer states no file content in the applicable form. The Code Change prompt is the one that asks for it.`
+Above the file list a summary line states how many files the answer proposed and how many were resolved against the working tree: `<n> file(s) proposed, <m> resolved against the working tree.` If the answer did not use the expected block form, the summary says so instead: `This answer states no file content in the applicable form. The Code Change prompt is the one that asks for it.` A code fence with a space before its language (```` ``` csharp ````) is read like one without.
 
 A proposed path that cannot be shown as a diff is named together with its reason:
 

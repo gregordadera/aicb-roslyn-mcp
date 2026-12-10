@@ -104,7 +104,7 @@ The category is independent of the SOLID badge: the category says where a card i
 
 ## 8.4 The insight catalog
 
-The catalog lists 27 entries: 24 analyzer rules, the LLM findings, and one pair of auto-compression tips that is not yet released (see "Not yet released").
+The catalog lists 28 entries: 25 analyzer rules, the LLM findings, and one pair of auto-compression tips that is not yet released (see "Not yet released").
 
 | Insight id | Category | Severity | Enabled by | What it reports |
 |---|---|---|---|---|
@@ -127,6 +127,7 @@ The catalog lists 27 entries: 24 analyzer rules, the LLM findings, and one pair 
 | `design-many-parameters` | Design | Info | `Many parameters (over threshold)` | Methods with more parameters than the threshold. Constructors are excluded. |
 | `quality-layer-violations` | Design | Warning (Info for the coverage note; `Critical` under a Strict layer policy) | `Layer violations (inner layer depends on outer layer)` | Dependencies that contradict the Clean/Onion rule: a type in an inner layer depends on a type in an outer layer. |
 | `design-unresolved-xaml-binding` | Design | Warning | `Unresolved XAML bindings` | WPF/Avalonia `{Binding X}` bindings whose root member does not exist on the confidently resolved DataContext view-model. |
+| `design-sap-b1-form-item-mismatch` | Design | Warning | SAP Business One form item mismatch (no editor switch) | In a SAP Business One add-on: `GetItem` / `GetSpecificItem` accesses that name an item UID their `.b1f` form does not declare, or cast an item to an interface its type in the form does not have - both fail only at runtime. A system-form extension, a UID that is not a constant and a form that cannot be read are left unjudged. |
 | `async-missing-suffix` | Async | Warning | `Missing Async suffix on Task-/ValueTask-returning methods` | Task/ValueTask methods whose name does not end in `Async`. |
 | `async-no-cancellation-token` | Async | Warning | `Async method without CancellationToken parameter` | Task/ValueTask methods without a `CancellationToken` parameter. |
 | `quality-circular-dependencies` | Architecture | Warning; `Critical` when a cycle spans several assemblies | `Circular namespace dependencies (dependency cycles)` | Namespaces that reference each other in a cycle (`A → B → A` or a larger tangle). |
@@ -168,11 +169,11 @@ A **quality profile** is a bundle of rule switches and thresholds. It decides wh
 
 | Id | Name | Description as shown in the picker |
 |---|---|---|
-| `quality-profile/default` | `Default` | `All 15 producers active, moderate thresholds (50 LOC / 7 methods / 25 members / 5 parameters), DirectApply. Recommended default.` |
+| `quality-profile/default` | `Default` | `All producer switches on, moderate thresholds (50 LOC / 7 methods / 25 members / 5 parameters), DirectApply. Recommended default.` |
 | `quality-profile/strict` | `Strict` | `Stricter thresholds (30 LOC / 5 methods / 15 members / 3 parameters), ConfirmDialog. Suited to code-review sessions on legacy code.` |
-| `quality-profile/disabled` | `Disabled (all producers off)` | `All 15 producers turned off. For users who want to disable findings entirely without hiding the tab.` |
+| `quality-profile/disabled` | `Disabled (all producer switches off)` | `All producer switches off, which silences every code-analysis finding (the findings of your own LLM runs still show). For users who want to disable findings without hiding the tab.` |
 
-**Note:** The profile model contains 15 producer switches, but the desktop editor exposes only 14 of them; `Unresolved XAML bindings` is currently not editable in the UI. The editor's fifteenth checkbox is the separate McCabe option. The catalog contains 24 analyzer rules, and several producer switches control more than one rule (see the table below).
+**Note:** The profile model contains 16 producer switches, but the desktop editor exposes only 14 of them; `Unresolved XAML bindings` and the SAP Business One form item mismatch are currently not editable in the UI. The editor's fifteenth checkbox is the separate McCabe option. The catalog contains 24 analyzer rules, and several producer switches control more than one rule (see the table below).
 
 ### Selecting and editing a profile
 
@@ -188,7 +189,7 @@ Open **Settings → Quality Profiles**. The panel is a master-detail editor:
 
 ### Producer switches and thresholds
 
-The profile model contains 15 producer switches and 5 numeric thresholds. The desktop editor exposes 14 producer switches (all rows below except `Unresolved XAML bindings`) plus its separate McCabe checkbox. Defaults are shown in the tables; the `Strict` profile changes the numeric values as noted.
+The profile model contains 16 producer switches and 5 numeric thresholds. The desktop editor exposes 14 producer switches (all rows below except `Unresolved XAML bindings` and the SAP Business One form item mismatch) plus its separate McCabe checkbox. Defaults are shown in the tables; the `Strict` profile changes the numeric values as noted.
 
 | Switch | Default | Rules it controls |
 |---|---|---|
@@ -207,6 +208,7 @@ The profile model contains 15 producer switches and 5 numeric thresholds. The de
 | `Layer violations (inner layer depends on outer layer)` | on | `quality-layer-violations` |
 | `Circular namespace dependencies (dependency cycles)` | on | `quality-circular-dependencies`, `quality-breaking-changes` |
 | `Unresolved XAML bindings` | on | `design-unresolved-xaml-binding` |
+| SAP Business One form item mismatch | on (off in `Disabled`) | `design-sap-b1-form-item-mismatch` |
 
 | Threshold | Default | Strict | Used by |
 |---|---|---|---|
@@ -283,6 +285,7 @@ Insights that can estimate their remediation effort carry a `~N min` label. The 
 | Circular namespace dependency | 20 min |
 | Side-effect concentration | 12 min |
 | Unresolved XAML binding | 8 min |
+| SAP Business One form item mismatch | 8 min |
 | Complex but untested | 8 min + 1 min per cyclomatic-complexity point |
 | Deprecated API still referenced | 10 min |
 | Public-contract breaking change | 15 min |

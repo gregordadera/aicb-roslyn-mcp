@@ -25,7 +25,7 @@ The file lives in your user configuration directory: `<ApplicationData>/AIContex
 
 | Field | Values | Default | Effect |
 |---|---|---|---|
-| `toolSpec` | `"lean"`, `"all"`, `"model-export-only"`, `"model-export-live"`, or a comma-separated list of tool-group or bundle names | not set - the active profile's pool applies | Which tools the server exposes |
+| `toolSpec` | `"lean"`, `"all"`, `"model-export-only"`, `"model-export-live"`, `"profile,<bundle>"`, or a comma-separated list of tool-group or bundle names | not set - the active profile's pool applies | Which tools the server exposes |
 | `sessionCache.ttlMinutes` | positive integer | `90` | Session lifetime in minutes, counted from the last access |
 | `sessionCache.maxSessions` | positive integer | `8` | Maximum number of analyzed solutions held at the same time |
 | `sessionCache.sweepMinutes` | positive integer | `5` | Interval of the background sweep that frees idle sessions, in minutes |
@@ -46,9 +46,10 @@ The `toolSpec` values in detail:
 | `"all"` | Every tool this binary registers, including the long-tail tools that no built-in profile routes to |
 | `"model-export-only"`, `"model-export-live"` | The two export host sets (see "The export host sets" under "Overriding the tool set") |
 | comma-separated tool-group names | Only the tools of the named groups, for example `DbEntityTools,MemoryTools` |
+| `"profile,<bundle>"` | The active profile's tools plus the tools of an opt-in bundle; the set still follows the active profile (aicb 0.5.610.1 or later) |
 | a bundle name, alone or in the list | The tools of an opt-in bundle; `lean,model-export` is the 72-tool lean core plus `export_model` and `close_session`, 74 tools |
 
-An explicit spec - from the file or from `AICB_MCP_TOOLS` - makes the exposed set **static**: it no longer follows the active MCP profile. Without an explicit spec, the active profile is resolved when the server starts; profile edits require a restart.
+An explicit spec - from the file or from `AICB_MCP_TOOLS` - makes the exposed set **static**: it no longer follows the active MCP profile. The exception is a spec that starts with `profile`, which keeps following it. Without an explicit spec, the active profile is resolved when the server starts; profile edits require a restart.
 
 A `methods:`-prefixed, comma-separated list of tool function names (for example `methods:find_usages,get_context`) is also accepted by the same setting, if you want to select individual tools rather than whole groups.
 
@@ -58,7 +59,7 @@ Every environment variable the MCP server reads, with its default:
 
 | Variable | Default | Effect |
 |---|---|---|
-| `AICB_MCP_TOOLS` | - | Tool-set spec: `all`, `lean`, `model-export-only`, `model-export-live`, or a comma-separated list of tool-group or bundle names (for example `lean,model-export`). Overrides `toolSpec` from the file and makes the exposed set static |
+| `AICB_MCP_TOOLS` | - | Tool-set spec: `all`, `lean`, `model-export-only`, `model-export-live`, `profile,<bundle>` (the active profile's tools plus an opt-in bundle), or a comma-separated list of tool-group or bundle names (for example `lean,model-export`). Overrides `toolSpec` from the file and, except for `profile,<bundle>`, makes the exposed set static |
 | `AICB_MCP_SESSION` | - | Session cache as a comma-separated `key=value` list, for example `maxSessions=4,ttlMinutes=120`. Keys: `ttlMinutes`, `maxSessions`, `sweepMinutes`, `idleReleaseMinutes` |
 | `AICB_MCP_AUTO_REFRESH` | the active profile's mode (built-in profiles: `reactive`; without a config DB: `off`) | `off`, `reactive` or `proactive`; overrides the profile's mode for this process only |
 | `AICB_MCP_DEBOUNCE_MS` | `15000` | Quiet window of the file watcher, in milliseconds |
@@ -82,7 +83,7 @@ Details that matter in practice:
 - **`AICB_MCP_AUTO_REFRESH`** also accepts the spellings `0`, `false`, `no` for `off` and `1`, `on`, `true`, `yes` for `proactive`. An unrecognized value is ignored rather than treated as `off`, so a typo can neither switch the mode on nor silently undo a configured mode. The modes are: `off` only discloses a drifted session in the answer; `reactive` repairs it before the tool answers; `proactive` additionally watches the solution folder for file changes. The mode is read once at server start.
 - The three timing variables are positive integers in milliseconds. Zero, negative and unparsable values fall back to the built-in value; there is no upper bound. A zero debounce or a zero throttle would fire work on every keystroke or every call, which is why zero is refused rather than honored.
 - Environment variables are per process: set them where your client launches the server, not in a shell you use for something else.
-- **Footprints.** With `AICB_FOOTPRINT_DIR` set to a folder, each line records the tool, the solution, the revision, the model ids the call named, how many of the asked names exist, and whether the call succeeded. Failed calls are recorded too, and a `find_symbol` line lists the ids of its hits. A viewer can read these files to show what an agent looked at; `server_info` names the file this process writes. Under the shared server each connection keeps its own footprint file. Beside each footprint file it also writes a timeline file (`.events.ndjson`): a start line before and an end line after every tool call, also one that names no symbol, with how long the call took and whether it succeeded. Both lines name the solution and its revision where they are known: a start line names the solution as soon as the call names its solution file or a session the server already holds, so a viewer can place a call that is still running. The trace hook of `aicb init --trace` writes the agent's own tool calls into the same folder (see "The agent trace hook").
+- **Footprints.** With `AICB_FOOTPRINT_DIR` set to a folder, each line records the tool, the solution, the revision, the model ids the call named, how many of the asked names exist, and whether the call succeeded. Failed calls are recorded too, and a `find_symbol` line lists the ids of its hits. A viewer can read these files to show what an agent looked at; `server_info` names the file this process writes. Under the shared server each connection keeps its own footprint file. Beside each footprint file it also writes a timeline file (`.events.ndjson`): a start line before and an end line after every tool call, also one that names no symbol, with how long the call took and whether it succeeded. Both lines name the solution and its revision where they are known: a start line names the solution as soon as the call names its solution file or a session the server already holds, so a viewer can place a call that is still running. The trace hook of `aicb init --trace` writes the agent's own tool calls into the same folder (see "The agent trace hook"). A viewer should open these files with shared write access; on Windows, a reader that does not share it no longer costs a line at once - aicb waits briefly for it (up to about a third of a second) before it gives up on that line.
 
 ### Starting the server with a specific database or profile
 
@@ -293,8 +294,8 @@ The answer contains overall totals (total calls, error count and rate, distinct 
 | `avgDurationMs`, `p50DurationMs`, `p90DurationMs`, `maxDurationMs` | Latency distribution. The percentiles are nearest-rank; they are the honest read for a right-skewed distribution that a single slow call drags upward |
 | `avgResultChars`, `p50ResultChars`, `p90ResultChars`, `maxResultChars` | Response size distribution in characters |
 | `errorClasses` | Histogram of the exception types behind the errors. A guided `McpException` is a failure the tool raised on purpose (an expired session, an unknown token); any other type is a defect suspicion |
-| `argumentBindingErrors` | The subset of errors where the caller named an argument the tool does not have - the call never reached the tool. Neither a defect nor a refusal; a value here means the argument surface confused somebody |
-| `ignoredArgumentCalls` | Calls that answered although they sent an argument the tool does not have, so that argument had no effect - the success-side twin of `argumentBindingErrors`; omitted when there were none |
+| `argumentBindingErrors` | The subset of errors where the caller named an argument the tool does not have - the call never reached the tool. Not a defect of the tool; a value here means the argument surface confused somebody |
+| `ignoredArgumentCalls` | `batch` or `measure` calls that answered while one of their sub-queries was refused for an argument its tool does not have (a direct call with such an argument is refused); omitted when there were none |
 | `clientSessions` | A total, not a per-tool field: how many MCP connections the recorded calls came from (`distinct`, `calls` - the calls that carry a connection id - and a `note`). `distinctSessions` counts session references, and on a call that passes the solution path every chat on that solution shares one; one connection id does not separate the subagents of one client session. Omitted while no call in the window carries an id |
 | `aliasApplied` | How often the tool was called with a parameter's accepted alias instead of its real name, i.e. how often the server silently corrected the caller |
 | `poolCoverage` | How much of the active tool pool this traffic covers: `poolSize`, `poolToolsFired`, the named `poolToolsNeverCalled`, plus `outOfPoolCallsIncluded` and `outOfPoolTools` |

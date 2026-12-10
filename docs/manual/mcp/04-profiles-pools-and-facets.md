@@ -19,7 +19,7 @@ Five profiles ship with the product; everything else is a custom profile you cre
 
 ## 4.1 Pools: what the server registers and what it delivers
 
-The server registers **84 tools** in **30 tool classes**. Registration is wholesale; what you actually see is the **active pool**, applied on every request by two filters that read the same name source. The active profile behind it is fixed at server start:
+The server registers **85 tools** in **31 tool classes**. Registration is wholesale; what you actually see is the **active pool**, applied on every request by two filters that read the same name source. The active profile behind it is fixed at server start:
 
 - **Listed** - `tools/list` is narrowed to the active pool.
 - **Callable** - a call guard refuses every tool the listing hides, with this message:
@@ -42,12 +42,12 @@ The pointer to `list_mcp_profiles` appears only where the active profile serves 
 |---|---|---|
 | `inPool.core` | 24 | the navigation core exposed by the shipped Default profile; core tools appear in no facet menu |
 | `inPool.extras` | 30 | the rest of the active pool |
-| `outOfPool` | 30 | registered, but the active pool does not expose it |
+| `outOfPool` | 31 | registered, but the active pool does not expose it |
 
 The `outOfPool` list mixes three causes, and the way out differs per cause:
 
 1. **18 tools the `Default` profile withholds.** They stay in the lean core and in facet menus, so switching to `Full Select` is enough.
-2. **Three bundle tools.** `compare_public_api` (bundle `api-surface`) and `export_model` and `close_session` (bundle `model-export`) reach no facet menu at all; they become available through their opt-in bundle (see "Opt-in bundles") or through `AICB_MCP_TOOLS`. A direct call to one of them while its bundle is off is refused with the exact way to switch the bundle on.
+2. **Four bundle tools.** `compare_public_api` (bundle `api-surface`), `export_model` and `close_session` (bundle `model-export`) and `find_sap_form_items` (bundle `sap-b1`) reach no facet menu at all; they become available through their opt-in bundle (see "Opt-in bundles") or through `AICB_MCP_TOOLS`. A direct call to one of them while its bundle is off is refused with the exact way to switch the bundle on.
 3. **Nine tools that no facet menu and no bundle names.** Only `AICB_MCP_TOOLS` exposes them - not even `batch`/`measure` can reach them: `import_constellation`, `inspect_session`, `list_constellations`, `list_remembered`, `list_run_templates`, `list_sessions`, `recall_codebase`, `refresh_remembered`, `remember_codebase`. `list_skills` names them in its own `uncatalogued` section and states why: they are session and memory plumbing plus aicb database browsing, not tools about the analyzed solution.
 
 ### The navigation core
@@ -80,7 +80,7 @@ A withheld tool is not a denial. It stays registered, `list_skills` reports it u
 
 ### Reading the pool
 
-`list_skills` is the authoritative map, not the tool list your agent harness displays. The harness shows only the active pool (54 tools under `Default`) while the registered set is 84; a reference derived from a harness list would lose 30 tools without a warning.
+`list_skills` is the authoritative map, not the tool list your agent harness displays. The harness shows only the active pool (54 tools under `Default`) while the registered set is 85; a reference derived from a harness list would lose 31 tools without a warning.
 
 - `list_skills` (or `detail: "lean"`, the default) returns the tool index as bare names in their pool groups, plus the `core`, `facets`, `styles`, `bundles` and `uncatalogued` sections.
 - `list_skills(detail: "full")` adds each tool's one-line description. An unknown `detail` value is rejected with the two valid spellings.
@@ -117,7 +117,7 @@ All five render every facet through the profile-wide `ai-optimized` context temp
 - **Extras (13):** `find_by_side_effects`, `calls_external`, `symbol_metrics`, `find_dead_code`, `instantiation_sites`, `resolve_injection`, `coverage_gaps`, `list_insights`, `get_insight`, `find_unresolved_bindings`, `find_resource_usages`, `find_binding_usages`, `solution_metrics`.
 - **Switched off (7 core tools):** `usage_report`, `export_markdown`, `pack_for_task`, `measure`, `list_mcp_profiles`, `list_skills`, `docs`. They stay registered and one profile switch away.
 
-It serves compact tool descriptions (see "The `Tools` tab"), so its tool list is under a fifth of the size of the default profile's: measured on the release build, 29,019 characters against 157,966 for `Default` and 200,875 for `Full Select`. Its server instructions and the agent skills name no tool it withholds, except the DB-entity tools, which the instructions always mark as outside the pool. Pick it on the `MCP Profiles` page, or pin it with `aicb mcp --mcp-profile mcp-profile/local`.
+It serves compact tool descriptions (see "The `Tools` tab"), so its tool list is under a fifth of the size of the default profile's: measured on the release build, 30,004 characters against 163,977 for `Default` and 208,285 for `Full Select`. Its server instructions and the agent skills name no tool it withholds, except the DB-entity tools, which the instructions always mark as outside the pool. Pick it on the `MCP Profiles` page, or pin it with `aicb mcp --mcp-profile mcp-profile/local`.
 
 ## 4.3 Selecting a profile
 
@@ -163,17 +163,18 @@ This environment variable replaces the profile composition wholesale for the pro
 
 | Value | Result |
 |---|---|
-| `all` | every registered tool - 84 |
+| `all` | every registered tool - 85 |
 | `lean` | the complete lean core - 72, the same set as `Full Select` |
 | empty or unset | no environment override; `aicb.mcp.json`, then the active profile (Default: 54), decides |
-| a comma-separated list of bundle names and tool-class names | only the tools of those bundles and classes. The token `lean` in such a list stands for the lean core, and a bundle name from `list_skills` for that bundle's tools, so `lean,model-export` is the 72-tool lean core plus `export_model` and `close_session` (74 tools, not the 54 of `Default` plus two), and `lean,api-surface` the lean core plus `compare_public_api`. Class names such as `SymbolTools,MemoryTools` keep working; bundle names are the stable spelling for scripts. |
+| `profile,<bundle>` | the tools of the active MCP profile plus that bundle's tools, so `profile,sap-b1` under `Default` serves 55 tools. The tool set still follows the active profile, as without the variable. This is the form to switch on one opt-in bundle; it works from aicb 0.5.610.1 on - aicb 0.5.600.1 reads only `lean,<bundle>`, and `sap-b1` is new in 0.5.610.1. |
+| a comma-separated list of bundle names and tool-class names | only the tools of those bundles and classes. The token `lean` in such a list stands for the lean core, and a bundle name from `list_skills` for that bundle's tools, so `lean,model-export` is the 72-tool lean core plus `export_model` and `close_session` (74 tools, not the 54 of `Default` plus two, whatever the profile narrows), and `lean,api-surface` the lean core plus `compare_public_api`. Class names such as `SymbolTools,MemoryTools` keep working; bundle names are the stable spelling for scripts. |
 | `methods:<tool>,<tool>,...` | exactly the named tool functions |
 | `model-export-only` | an export host: only `export_model`, `refresh_session`, `close_session`, `server_info` and `apply_solution_config`, and no config database (see below) |
 | `model-export-live` | the export host's tools plus `get_diagnostics`, `review_context`, `evaluate_change_set`, `explain_symbol` and `find_usages`, also without a config database |
 
 Bundle and class names are matched case-insensitively, and unknown names are ignored. If the list matches no class at all, the server falls back to the lean core rather than exposing nothing. `model-export-only` and `model-export-live` count only as the whole value; they cannot be combined with other entries.
 
-**The export host sets.** A viewer that runs its own server only to export the structure model starts it with `AICB_MCP_TOOLS=model-export-only`. Such a server uses no config database: it records no tool usage, applies no stored profile or per-solution GUI setting (a `.aicb.json` beside the solution still applies) and rewrites no skill file; an explicit `--db-path` or `--mcp-profile` still uses the database and says so on stderr. What it still writes: the `outputPath` of `export_model`, the `.aicb.json` sidecar that `apply_solution_config` writes (or removes, when the call leaves it holding nothing) when it is called with `domainRulesJson` or `layerRulesJson` alone, the `obj` folders MSBuild's design-time build writes when a solution loads (as a build does), and aicb's design-time build cache in your local application data. On both export host sets a tool answer carries no JSON `null` (a field without a value is left out), `tools/list` lists every schema without `null` types or `null` defaults, and under `model-export-live` the answers of `review_context`, `evaluate_change_set`, `find_usages` and `get_diagnostics` carry the model's `typeId` and `memberId` (`typeIds` and `memberIds` where a name stands for several), so a viewer can map them onto its model. Because the override is meant to be an operator decision, the set is resolved once at start and does not move when the active profile changes. A class list *replaces* the profile pool - it is not added to it - so name every class you want.
+**The export host sets.** A viewer that runs its own server only to export the structure model starts it with `AICB_MCP_TOOLS=model-export-only`. Such a server uses no config database: it records no tool usage, applies no stored profile or per-solution GUI setting (a `.aicb.json` beside the solution still applies) and rewrites no skill file; an explicit `--db-path` or `--mcp-profile` still uses the database and says so on stderr. What it still writes: the `outputPath` of `export_model`, the `.aicb.json` sidecar that `apply_solution_config` writes (or removes, when the call leaves it holding nothing) when it is called with `domainRulesJson` or `layerRulesJson` alone, the `obj` folders MSBuild's design-time build writes when a solution loads (as a build does), and aicb's design-time build cache in your local application data. On both export host sets a tool answer carries no JSON `null` (a field without a value is left out), `tools/list` lists every schema without `null` types or `null` defaults, and under `model-export-live` the answers of `review_context`, `evaluate_change_set`, `find_usages` and `get_diagnostics` carry the model's `typeId` and `memberId` (`typeIds` and `memberIds` where a name stands for several), so a viewer can map them onto its model. Because the override is meant to be an operator decision, the set is resolved once at start and, except under the `profile` token, does not follow the active profile. A class list *replaces* the profile pool - it is not added to it - so name every class you want.
 
 ### `aicb.mcp.json`
 
@@ -207,13 +208,13 @@ A facet is one kind of work. It is the axis that ties together a context templat
 |---|---|---|---|
 | `general` | General | Balanced context work: navigate, read and verify with a broad, task-neutral selection. | `find_usages`, `get_context`, `get_diagnostics` |
 | `exploration` | Exploration | Understand an unfamiliar codebase before changing it: start from the architecture and the public surface, then drill into specific symbols. | `architecture_overview`, `explain_symbol`, `get_context` |
-| `refactoring` | Refactoring | Prioritise structural clarity and dependency direction. Prefer minimal, behaviour-preserving edits; surface coupling/cohesion smells before restructuring. | `impact_of_change`, `evaluate_change_set`, `find_structural_twins` |
-| `debugging` | Debugging | Trace control and data flow to the fault. Fix the root cause, not the symptom, with the smallest edit, and reason explicitly about reproduction steps. | `trace_flow`, `find_by_side_effects`, `get_diagnostics` |
-| `review` | Review | Review a change end-to-end: blast radius, introduced findings and test coverage before it lands. | `review_context`, `diff_review`, `evaluate_change_set` |
+| `refactoring` | Refactoring | Prioritise structural clarity and dependency direction. Prefer minimal, behaviour-preserving edits; surface coupling/cohesion smells before restructuring. | `impact_of_change`, `evaluate_change_set`, `list_insights` |
+| `debugging` | Debugging | Trace control and data flow to the fault. Fix the root cause, not the symptom, with the smallest edit, and reason explicitly about reproduction steps. | `call_graph`, `find_by_side_effects`, `get_diagnostics` |
+| `review` | Review | Review a change end-to-end: blast radius, introduced findings and test coverage before it lands. | `review_context`, `find_tests_for`, `evaluate_change_set` |
 | `testing` | Testing | Cover behaviour with focused, deterministic unit tests; find the gaps and pin invariants and edge cases. Keep production code and test code clearly separated. | `find_tests_for`, `coverage_gaps`, `prepare_task` |
-| `documentation` | Documentation | Explain intent over mechanics. Keep summaries dense and accurate, and document the non-obvious 'why' against the real API surface. | `describe_api_surface`, `explain_symbol`, `confidence_map` |
+| `documentation` | Documentation | Explain intent over mechanics. Keep summaries dense and accurate, and document the non-obvious 'why' against the real API surface. | `describe_api_surface`, `explain_symbol`, `symbol_signature` |
 | `architecture` | Architecture | Respect Clean/Onion layering: dependencies point inward, and Core/Contracts depend on nothing above them. Surface layer violations, cycles and coupling. | `architecture_overview`, `detect_circular_dependencies`, `resolve_injection` |
-| `performance` | Performance | Identify hot paths and complexity hotspots. Avoid unnecessary allocations and LINQ in tight loops, and measure before optimising. | `symbol_metrics`, `find_by_complexity_and_coverage`, `calls_external` |
+| `performance` | Performance | Identify hot paths and complexity hotspots. Avoid unnecessary allocations and LINQ in tight loops, and measure before optimising. | `symbol_metrics`, `list_insights`, `calls_external` |
 
 Each facet has three independent effects:
 
@@ -227,7 +228,7 @@ facet:<id> (<Title>): <Guidance>
 Next: <tool>, <tool>, <tool>
 ```
 
-If one of the suggested `Next:` tools is not exposed by the active profile, the block is followed by a note that repeats the unreachable names and names both remedies:
+The `Next:` hints name only tools of the `Default` profile's pool. If one of them is not exposed by the active profile (a narrower custom profile, for example), the block is followed by a note that repeats the unreachable names and names both remedies:
 
 ```
 Not exposed by this server's active tool profile: <names> - a direct call is refused.
@@ -267,7 +268,7 @@ The other six working styles are bound to a single facet and live on that facet'
 
 ### Opt-in bundles
 
-A bundle groups tools by project type rather than by kind of work. On the `Tools` tab, `Opt-in Tool Bundles` lists the bundles that are not part of the standard pool. There are two: `Public API compatibility` (`api-surface`), whose tool is `compare_public_api`, and `Structure model export` (`model-export`), whose tools are `export_model` and `close_session`. Enabling a bundle adds its tools on top of the facet menus, and it works on every composition path, including a profile with no facet selection at all. `AICB_MCP_TOOLS`, if set, overrides the whole composition.
+A bundle groups tools by project type rather than by kind of work. On the `Tools` tab, `Opt-in Tool Bundles` lists the bundles that are not part of the standard pool. There are three: `Public API compatibility` (`api-surface`), whose tool is `compare_public_api`, `Structure model export` (`model-export`), whose tools are `export_model` and `close_session`, and `SAP Business One forms` (`sap-b1`), whose tool is `find_sap_form_items`. Enabling a bundle adds its tools on top of the facet menus, and it works on every composition path, including a profile with no facet selection at all. `AICB_MCP_TOOLS`, if set, overrides the whole composition.
 
 The remaining bundles (`Quality & smells`, `Architecture & structure`, `Change impact & refactoring`, `Tests & coverage`, `UI / XAML markup`) are a legacy discovery grouping. Their tools are all reachable through the navigation core or a facet menu, and their ids have no effect as opt-in entries. `list_skills` therefore shows only the opt-in bundles in its `bundles` section.
 

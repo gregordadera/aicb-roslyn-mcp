@@ -49,6 +49,7 @@ Markup connects views to view-models and to resources by string. Resource keys h
 | `judgementNote` | Present only when the judged population differs from `bindingSitesInMarkup`, naming each part of the difference with its number: element-syntax `<Binding Path="X"/>` sites (counted as judged or skipped, but not in `bindingSitesInMarkup`, which lists the `{Binding}` form only), markup edited since the analysis (call `refresh_session`), and sites that could not be attributed, with how many of them are element-syntax sites. On a recalled session it says why both counts are `null`. |
 | `note` | Present when the zero needs qualification: a session without a live binding verdict (a recalled snapshot), an incomplete analysis run, or a solution with no markup at all. |
 | `xBindSitesInMarkup`, `xBindSitesJudged`, `xBindSitesSkipped`, `xBindSitesSkippedBy`, `xBindJudgementNote` | The `{x:Bind}` counterparts of the binding-site counts above. Present only where `{x:Bind}` sites exist; every `{Binding}` field is unchanged by them. |
+| `razorFilesScanned`, `razorNote` | Present only where the solution has `.razor` files: how many there are, and the note that they are not judged here - the Razor compiler checks them, and `get_diagnostics` reports an unknown member at its `.razor` line. |
 
 Note: `bindingSitesInMarkup` is the live scan total, not the denominator of `count` - it includes the scopes this tool conservatively skips. `sitesJudged` and `sitesSkipped` are the decisions of the same analysis pass that produces the findings, so a zero has a denominator. Read a hit as high-confidence evidence that you verify at its `file:line`, not as proof.
 
@@ -178,6 +179,35 @@ The tool reads the current files on disk, so it is never stale after an edit, ne
 
 Availability: in the default tool set; usable as a sub-query of `batch`.
 
+### `find_sap_form_items`
+
+**Purpose.** Map the forms of a SAP Business One add-on (`.b1f` files written by B1 Studio) to the C# that drives them: which item a field stands for, its type, caption and tab, the handlers wired to it, and every `GetItem` / `GetSpecificItem` access judged against the form. A UID the form does not declare, or a cast to an interface the item's type does not have, otherwise fails only at runtime.
+
+**When to use it.** Before renaming or retyping a form item, or to find the code behind a button or a tab.
+
+| Parameter | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `sessionId` | string | yes | - | The session id returned by `analyze_solution` (or the absolute path to a solution file). |
+| `form` | string | no | `null` | A `.b1f` path or file name (for example `TourForm.b1f`), a FormType or a form class name. Omit it for the inventory of every form. An exact match on any of these wins over a path substring; a value that matches several forms names them and asks for the path. |
+| `item` | string | no | `null` | An item UID (for example `Item_7`), the field the code assigns it to, or a substring of its caption (`&` is ignored). Omit it for every item of the form. Without `form`, the matching items of every form are listed. |
+
+**Response.** JSON, in one of three views:
+
+- **Inventory** (no `form`, no `item`): `forms` - each with its file, `formType`, title, item count, classes and the accesses with their verdict counts - plus `unboundClasses` (form classes for which no `.b1f` was found, with the reason) and totals.
+- **One form** (`form`): its items in form order, each with `uid`, `type`, `caption`, `tab`, `dataBind`, `fields` (the fields the code assigns it to), `casts`, `handlers` and `sites`, then the form's data sources and the accesses that name no item.
+- **Item search** (`item`): only the matching items, within the named form or across every form.
+
+Every access by a constant UID gets a verdict: `ok`, `unknownItem` (the form declares no such UID), `typeMismatch` (a cast to an interface the item's type does not have) or `unjudged` (a system-form extension, a UID that matches only when case is ignored, an unreadable form or a class without its form; the note says which). An access whose UID is not a constant is only counted, in `nonConstantAccesses`.
+
+**Notes and limits.**
+
+- A form is bound to its class through `SAPbouiCOM.Framework.FormAttribute` (`[Form]`). Grid and matrix columns are created at runtime and are not in the form.
+- The tool reads the analysis, not the disk: after an edit call `refresh_session`. Editing a `.b1f` file makes the session stale, and the next refresh reads the form again without running the design-time build again. A session recalled from a snapshot written before forms were read has no form census; the note says so, and `refresh_session(force: true)` reads them.
+- The forms count without the tool, too: a form is a markup user of its class in `find_usages`, the `design-sap-b1-form-item-mismatch` insight lists the accesses that do not fit (see `list_insights`), and an exported context document carries the forms of the exported classes.
+- The lists are capped at 300 items and 200 forms; the counts stay true totals.
+
+Availability: not in the default tool set. It is the opt-in bundle `sap-b1` ("SAP Business One forms"): switch it on with `AICB_MCP_TOOLS=profile,sap-b1` in the server's environment (the active profile's tools plus this one; aicb 0.5.610.1 or later), or with an MCP profile that enables the bundle. `aicb init` and `server_info` offer the bundle where a solution has `.b1f` forms. Usable as a sub-query of `batch` where it is served.
+
 ## 9.2 Packing and exporting context
 
 Four tools with overlapping purpose. The order below is the decision aid: read one symbol with `get_context`; read one symbol with a chosen environment with `explain_symbol`; bundle a task from a goal, read-only, with `pack_for_task`; bundle the same task edit-ready with `prepare_task`; render the whole solution with `export_markdown`. For a viewer rather than a model, `export_model` writes the solution's structure as a JSON file.
@@ -234,7 +264,7 @@ Availability: in the default tool set; usable as a sub-query of `batch`.
 
 `seeds` names the seeded symbols; a member bound to one type reads `Type.Member`. When the seed cap cut matching declarations, the segment ends in `(+N more matching declarations, capped at 24 - name one in the goal to seed it)`. The goal-naming rules of `pack_for_task` apply here too, including the seeds an interface-qualified member hands on to its implementations, and the covering tests follow the seed: a `Type.Member` seed bundles the tests of that type's member only.
 
-Each bundled test carries its evidence tier, the `matchReason` that `find_tests_for` prints (`invokes`, `invokes-via`, `accesses`, `accesses-via`, `constructs`, `constructs-via`, `dispatch`, `dispatch-via` or `name`; see its tier table), and the list is ordered strongest tier first, then by name. When no row in the list is strong evidence, the manifest says so (`none invokes or constructs the symbol`). At most 40 covering tests are bundled per bundle; a cap is disclosed as `(+N more, capped)`, and when some of the tests found reach a seed only through an interface or abstract member it implements, the note adds how many of all found do: `(+N more, capped; X of Y reach a seed only through an interface or abstract member it implements)`. An axis that found nothing reads `(none)`. The `render` segment reads `template` on a server with a config DB, the default, and `lean` without one.
+Each bundled test carries its evidence tier, the `matchReason` that `find_tests_for` prints (`invokes`, `invokes-via`, `command`, `command-via`, `accesses`, `accesses-via`, `constructs`, `constructs-via`, `dispatch`, `dispatch-via`, `literal` or `name`; see its tier table), and the list is ordered strongest tier first, then by name. When no row in the list is strong evidence, the manifest says so (`none invokes or constructs the symbol`), and words a `literal` row apart from a name match: it writes a constant's text, which a change of the value fails, but shows no code that uses it ran. At most 40 covering tests are bundled per bundle; a cap is disclosed as `(+N more, capped)`, and when some of the tests found reach a seed only through an interface or abstract member it implements, the note adds how many of all found do: `(+N more, capped; X of Y reach a seed only through an interface or abstract member it implements)`. An axis that found nothing reads `(none)`. The `render` segment reads `template` on a server with a config DB, the default, and `lean` without one.
 
 When the template the render runs through sets `Expansion around the MCP start point`, the manifest adds `| seed expansion: <Name> (<id>)`; a strategy id that does not resolve adds `| seed expansion: '<id>' not found, the default ran`, and one that cannot be read `| seed expansion: '<id>' could not be read, the default ran`. Without the setting, both render paths grow the neighborhood around the seeds the same way. A running server reads a template change only after a restart.
 
@@ -275,7 +305,7 @@ Availability: in the default tool set; not usable as a sub-query of `batch` (it 
 
 **When to use.** When a viewer needs the structure of a solution - projects, types, their relations and, on request, members, usage, notes, tests and quality facts - as a file rather than as answers to single questions. The tool writes only `outputPath`.
 
-**Availability.** Opt-in: in the `model-export` bundle, together with `close_session`; not in the default pool. Switch it on with `AICB_MCP_TOOLS=lean,model-export` (the 72-tool lean core plus the two bundle tools, 74 in all) or with an MCP profile that enables the bundle; a server started with `AICB_MCP_TOOLS=model-export-only` or `model-export-live` serves it too (see "The export host sets" under "Overriding the tool set"). A call while the bundle is off is refused with the exact way to switch it on. Not usable as a sub-query of `batch` or `measure`.
+**Availability.** Opt-in: in the `model-export` bundle, together with `close_session`; not in the default pool. Switch it on with `AICB_MCP_TOOLS=profile,model-export` (the active profile's tools plus the two bundle tools; aicb 0.5.610.1 or later), with `AICB_MCP_TOOLS=lean,model-export` (the 72-tool lean core plus the two bundle tools, 74 in all; the only form aicb 0.5.600.1 reads) or with an MCP profile that enables the bundle; a server started with `AICB_MCP_TOOLS=model-export-only` or `model-export-live` serves it too (see "The export host sets" under "Overriding the tool set"). A call while the bundle is off is refused with the exact way to switch it on. Not usable as a sub-query of `batch` or `measure`.
 
 **Parameters**
 
@@ -303,7 +333,7 @@ Availability: in the default tool set; not usable as a sub-query of `batch` (it 
 | `references` | Packages, project references outside the solution and unresolved ones, from the restore. |
 | `packageAudit` | The restore's NuGet audit per package (implies `references`). |
 | `tests` | How tests reach each method. |
-| `testedBy` | The tests that reach a type or member, capped (implies `members`). |
+| `testedBy` | The tests that reach a type or member, capped (implies `members`), and `testedByTypes`: the test classes that reach it, each with `testType` and `methods` (how many of its tests reach the node), strongest reason first, up to 1000 per node (`testedByTypesTotal` counts them only where that cap cuts the list). An inherited test counts once for every non-abstract class that derives from its class, with that class as `testType`. |
 | `summaries` | The first sentence of each XML documentation summary. |
 | `semantics` | Domain, responsibility and context an author stated in an `<ai>` tag; a domain also from the domain map of the `.aicb.json` (see `apply_solution_config`). |
 | `cycles` | Dependency cycles between types and between projects. |
@@ -365,7 +395,7 @@ Availability: not in the default tool set - the default profile withholds the tw
 **Purpose.** Review a change end to end in one call:
 
 1. the structural diff of two analyzed sessions (before → after);
-2. the blast radius of the added and changed types - for each, its fan-in usages, transitive change impact and risk, implementations, and covering tests;
+2. the blast radius of the added and changed types - for each, its fan-in usages, transitive change impact and risk, implementations, and covering tests (a type with no recorded user and risk `none` carries the same note as in `review_context`);
 3. the introduced findings - the code-quality, design-smell and layer-violation findings that exist in "after" but not in "before" (a delta, so pre-existing debt is never blamed), with a `pass` / `warn` / `block` verdict.
 
 It is the natural "review my change" bundle: `semantic_diff` plus `review_context` plus the introduced-findings delta.
@@ -420,7 +450,7 @@ Availability: not in the default tool set; expose it with the `Full Select` prof
 | Field | Meaning |
 |---|---|
 | `symbol` | The name you passed. |
-| `note` | Present when the name resolved to nothing (the entry then carries no risk), or when the risk was graded on the direct fan-in or on the implementing types alone. |
+| `note` | Present when the name resolved to nothing (the entry then carries no risk), or when the risk was graded on the direct fan-in or on the implementing types alone. A symbol that was found but has no recorded user and risk `none` also carries a note: that is no proof it is unused or safe to change (dependency injection, reflection, markup bindings and generated code leave no reference), with a pointer to `impact_of_change`. |
 | `resolvedKind` | What the name resolved to: `type`, `method`, `property`, `field`, `event`, `enum_member`, `not_found`. |
 | `directUsages` | Number of direct users or callers - the `directCount` of `impact_of_change`, one per declaration. |
 | `transitiveImpact` | Number of dependents through chains - the `transitiveCount` of `impact_of_change`, one per declaration. |
@@ -428,12 +458,13 @@ Availability: not in the default tool set; expose it with the `Full Select` prof
 | `implementations` | The types implementing the symbol, when it is an interface - for a generic interface also those that get it through a base class or another interface. Test doubles are listed too; `find_implementations` filters them by default. |
 | `invokesTotal` | How many of the covering tests are strong matches. |
 | `dispatchTotal` | How many reach the symbol through an interface or abstract member. Omitted at 0. |
+| `literalTotal` | How many only write a constant's text in a string literal (the `literal` tier of `find_tests_for`). Omitted at 0. |
 | `coveringTests` | The covering test methods, each with its evidence tier. |
 | `coveringTestsTotal`, `coveringTestsTruncated` | The full number of covering tests, and whether the list was cut. |
 
 Note: `coveringTests` is the `find_tests_for` list under the same contract - strongest evidence first - and `invokesTotal` names how many of them are strong. Ranking by position is therefore meaningful, and you can see where the evidence stops.
 
-Note: the list is capped at 50 per symbol and keeps the 50 strongest rows: name guesses go first, strong rows too once there are more than 50. `invokesTotal` and `dispatchTotal` count the whole list and can exceed the rows shown; `coveringTestsTotal` minus both is the number of name guesses. `find_tests_for` stops at the same 50, so narrow the symbol rather than re-query.
+Note: the list is capped at 50 per symbol and keeps the 50 strongest rows: name guesses go first, strong rows too once there are more than 50. `invokesTotal`, `dispatchTotal` and `literalTotal` count the whole list and can exceed the rows shown; `coveringTestsTotal` minus the three is the number of name guesses. `find_tests_for` stops at the same 50, so narrow the symbol rather than re-query.
 
 Note: when the risk stands only on the implementing types - no production code calls the interface or abstract member - the row's `note` says so with the same sentence `impact_of_change` puts in `riskBasis.note`. For a bare name several types share, the counts are their union and no note says so; `find_usages` names the namesakes. For a qualified method, `directUsages` and `transitiveImpact` include callers credited through the interface or abstract members it implements.
 
@@ -561,6 +592,8 @@ Note: this answer is triage-filtered on both axes. Findings the solution marked 
 Note: `suppressed` counts what both axes removed together, so it is not a count of sidecar entries. And `title` is producer text computed before filtering, so on a partially filtered insight it still names the pre-filter total - `detailsCount` plus `suppressed` are the real split.
 
 Note: insights that depend on facts computed live during analysis (for example the unresolved-binding findings) are absent on a session recalled from a saved snapshot.
+
+Note: in a SAP Business One add-on, the `design-sap-b1-form-item-mismatch` insight (warning) lists the `GetItem` / `GetSpecificItem` accesses that do not fit their form - a UID the form does not declare, or a cast to an interface the item's type does not have. `find_sap_form_items` shows each access with its form.
 
 Note: the unused-type finding applies the type exemptions of `find_dead_code`, so a MEF part is not reported, and it judges static classes as `find_dead_code` does. The unused-code findings decide without code notes and then keep noted code apart, as `find_dead_code` does with `kept` (see "Code notes" there); the private dead-method finding names the types whose documentation comments name a method. The side-effect-concentration and security-sensitive-call findings judge methods only; the top-level-statement units that `calls_external` and `find_by_side_effects` list are not part of them.
 

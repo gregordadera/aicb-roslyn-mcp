@@ -65,10 +65,11 @@ The expensive part of opening a solution is the MSBuild design-time build. Its r
 
 Each cache file is specific to one solution (a hash of the canonical path); two solutions never share one. It is also specific to the environment it was built in, so analyzing one solution alternately with two aicb versions or two .NET installations (`DOTNET_ROOT`) keeps one entry for each instead of overwriting the other's. If the cache is unusable for any reason, AICB silently falls back to running MSBuild - the cache is an optimization, never a requirement.
 
-Two solution shapes are cached like any other, so their second open skips MSBuild as well:
+Three solution shapes are cached like any other, so their second open skips MSBuild as well:
 
 - A project whose build lists a compile item that has no file on disk, typically a file a pre-build step or a code generator writes. `get_diagnostics` names such items under `missingCompileItems` when the project has errors in the answer (see "The solution was never built").
 - A `.sln` with Visual Studio Web Site entries (a URL or a folder path, no project file). In most cases such an entry is not counted as a failed design-time build and does not appear in `get_diagnostics` `designTimeBuildFailures`; it still does when a loaded project lost a project reference. A missing `.csproj` is still a failure, and Web Site entries in a `.slnx` are not recognized.
+- A project whose build reports one of two warnings known to leave the load complete: Avalonia's `AVA3001` ("AvaloniaAccessUnstablePrivateApis is Enabled") and protoc's "Import ... is unused". Neither counts as a failed design-time build; the load log counts them under the warnings not counted as failures.
 
 The design-time build writes no WPF markup output and no coverage maps into your projects' `obj` and `bin` folders, and loading a WinUI solution writes no compiler output into the project's `obj` folder, so your next build does not recompile because of an analysis.
 
@@ -186,7 +187,7 @@ The analysis classifies every method by what it touches in the outside world. Th
 |---|---|
 | `io` | Filesystem and stream access |
 | `network` | HTTP, socket, mail and cloud-storage calls |
-| `database` | Database drivers and ORMs (for example ADO.NET/`System.Data`, EF Core, Dapper, `Microsoft.Data.Sqlite`, Npgsql, MongoDB, Cosmos), and the clients of hosted search engines (Elasticsearch, the OpenSearch low-level client, Algolia, Azure AI Search) |
+| `database` | Database drivers and ORMs (for example ADO.NET/`System.Data`, EF Core, Dapper, `Microsoft.Data.Sqlite`, Npgsql, MongoDB, Cosmos), and the clients of hosted search engines (Elasticsearch, the OpenSearch low-level client, Algolia, Azure AI Search). Calls into `System.Data` itself are judged per member: the ADO.NET interfaces, `DataTable.Load`/`DataSet.Load` and reader reads by column name count; in-memory calls such as `Clone`, `NewRow` and `Select` do not, and `WriteXml`/`ReadXml` with a file name count as `io` |
 | `serialization` | (De)serializer calls (for example `System.Text.Json`, Newtonsoft.Json, `XmlSerializer`, DataContract, MessagePack, protobuf, YamlDotNet) |
 | `logging` | Logger calls (for example `Microsoft.Extensions.Logging`, Serilog, NLog, log4net) |
 | `cache` | Calls into an **external** cache API (for example `Microsoft.Extensions.Caching`, StackExchange.Redis, EasyCaching, FusionCache) |
@@ -203,7 +204,7 @@ The analysis classifies every method by what it touches in the outside world. Th
 
 > **Note:** effect, leak and external-call results require a restored/built solution. In an unbuilt tree they can be empty or incomplete without looking wrong.
 
-The tool `find_by_side_effects` exposes this layer. It accepts `effect=<token>` (validated against the eight tokens - anything else is rejected, not answered with zero), `purity=pure|impure|any`, `scope` and `includeTests` (default `false`). With no effect and no purity filter, only impure methods are listed. A known token with zero hits returns a note quoting what the token means, and a note also reports how many methods a filter removed, so a short list is never silently short.
+The tool `find_by_side_effects` exposes this layer. It accepts `effect=<token>` (validated against the eight tokens - anything else is rejected, not answered with zero), `purity=pure|impure|any`, `scope` and `includeTests` (default `false`). With no effect and no purity filter, only impure methods are listed. A known token with zero hits returns a note quoting what the token means, and a note also reports how many methods a filter removed, so a short list is never silently short. A hit's `writes` names the `io` and `database` effects for which a known write call was found (an effect missing there is no proof the method only reads), and under an `effect` filter `effectSource` says whether that effect comes from the method's own body, from a call (`via` names the method), or is unrecorded.
 
 ## 4.8 Layer profiles and architecture analysis
 
@@ -311,7 +312,7 @@ Both axes are capped at 200 entries; `scope` narrows the query to a namespace pr
 - A reported cycle is a strongly connected component of at least two namespaces.
 - Resolution is exact, by fully qualified name - same-named types in different namespaces are never conflated. References inside generic type arguments are decomposed (`C.Box<B.Bar>` counts as a dependency on both `C` and `B`). A reference that does not resolve to a solution type is external (BCL/NuGet) and is skipped.
 - Each cycle names the **assemblies** its namespaces are declared in. A cycle *inside* one assembly is pure namespace organization; a cycle that *spans* assemblies means a namespace is reused across DLL boundaries - the more interesting situation, since project-reference cycles cannot compile. Cycles that span assemblies are listed first, then the larger tangles.
-- Each cycle lists witness edges - one concrete type-to-type reference per directed namespace pair - and reports how many distinct type references cross that boundary. Read the witnesses as examples: where the count is higher than one, fixing the shown reference leaves the namespace edge standing.
+- Each cycle lists witness edges - one concrete type-to-type reference per directed namespace pair - and reports how many distinct type references cross that boundary. Read the witnesses as examples: where the count is higher than one, fixing the shown reference leaves the namespace edge standing. The `pair` parameter (`'From.Namespace -> To.Namespace'`) lists every type reference that crosses one boundary.
 
 `scope` narrows the report to cycles touching a namespace prefix; the graph itself stays the whole solution, so the scanned-namespace count is unchanged. Test projects are excluded by default (`includeTests` opts in); multi-targeting collapses by itself, because namespaces and edges are sets. Up to 100 cycles are returned, with at most 50 witness edges per cycle.
 
@@ -335,21 +336,24 @@ A multi-targeted instance is matched on its logical name too, so a suffix such a
 
 Attribute names are matched as substrings, case-insensitive, so a custom `[WindowsFact]` matches via `Fact`.
 
-**Match tiers.** `find_tests_for` reports each covering test with the strength of the evidence, in nine tiers. They are listed here in sort order:
+**Match tiers.** `find_tests_for` reports each covering test with the strength of the evidence, in twelve tiers. They are listed here in sort order:
 
 | Value | Meaning |
 |---|---|
 | `invokes` | The test calls the target itself - the strongest evidence. |
-| `invokes-via` | The test reaches the target through one method or constructor it calls (its own helper, a production entry point, or an object it builds). |
+| `invokes-via` | The test reaches the target through one method or constructor it calls (its own helper, a production entry point, or an object it builds), or through a member its data-source attribute names (`[MemberData]`, `[TestCaseSource]`, `[DynamicData]`). |
+| `command` | The test executes the command that a `[RelayCommand]` target method generates, or a hand-written command property built on it. |
+| `command-via` | The same, one hop away. |
 | `accesses` | The test reads or writes the target property or field; for a type, a static one. |
 | `accesses-via` | The same, one hop away. |
 | `constructs` | The test builds the target type (type and constructor queries only). |
 | `constructs-via` | The same, one hop away. |
 | `dispatch` | The test calls an interface or abstract member the target implements - a test double may have run instead. |
 | `dispatch-via` | The same, one hop away. |
+| `literal` | On a `const string` field: the test writes the constant's text (12 characters or more) in a string literal without naming the constant, so a change of the value breaks it. Not strong evidence. |
 | `name` | The test's or its class's name mentions the target - a guess, not evidence of a call. |
 
-The first six tiers are "strong". The evidence reaches two hops at most: the test and one method or constructor it calls, or one property getter it reads. A getter read through an interface or base property is listed as a `dispatch-via` row, with a note. `invokesTotal` counts the strong rows and `dispatchTotal` the contract rows; the rest are name guesses. When a non-empty answer has no strong row at all, a `note` says so, so a full page of name guesses is not read as coverage. Stronger evidence sorts first, so the 50-entry cap can only ever drop the least load-bearing end. A test is credited to the command it actually executes, also through an interface property, and the calls a `using` block, a `foreach` loop and an operator make count as calls. A test that only subscribes a handler to an event the framework raises does not count as running the handler; such tests are counted apart and named as the ones to read first.
+The first eight tiers are "strong". The evidence reaches two hops at most: the test and one method or constructor it calls, or one property getter it reads. A getter read through an interface or base property is listed as a `dispatch-via` row, with a note. `invokesTotal` counts the strong rows, `dispatchTotal` the contract rows and `literalTotal` the literal rows; the rest are name guesses. `impact_of_change` on such a constant names the tests that pin its text in `pinnedByLiteral`. When a non-empty answer has no strong row at all, a `note` says so, so a full page of name guesses is not read as coverage. Stronger evidence sorts first, so the 50-entry cap can only ever drop the least load-bearing end. A test is credited to the command it actually executes, also through an interface property, and the calls a `using` block, a `foreach` loop and an operator make count as calls. A test that only subscribes a handler to an event the framework raises does not count as running the handler; such tests are counted apart and named as the ones to read first.
 
 Three query targets can all produce the same empty list, and the answer distinguishes them:
 
@@ -357,7 +361,7 @@ Three query targets can all produce the same empty list, and the answer distingu
 - **Type, method, operator, property or field** - what the strong tiers can index (properties and fields through the `accesses` tiers).
 - **Event or enum member** - resolvable for `find_usages` and `impact_of_change`, but only the name tier can match it.
 
-**Coverage gaps.** `coverage_gaps` lists production code without strong test coverage, per scope, capped at 200 entries. It is a **one-hop list, not a coverage measurement**: a method that a test reaches through another method is still listed. Each entry therefore carries `testReachDepth` - the number of hops to the nearest directly tested method. An entry *without* a depth is one no test reaches at all; those are the real gaps to work first. A constructor is a hop of that walk: `new X(...)` reaches the constructor it binds and what that constructor calls, so a method only a constructor calls gets a depth too. So is a property read: a test that reads a property reaches what its getter calls, also through an interface or base property and through an indexer. An entry whose reach cannot be measured through an accessor is marked `unfollowedAccessor` instead of being counted as untested, and the answer counts such entries in `unfollowedAccessorCallers` (by kind in `unfollowedAccessorCallersByKind`). An event subscription (`+=`) is not a call: a handler of an event no test raises is marked `unfollowedRaise`, and an entry whose depth counts hops from a caller with one of these marks is marked `behindUnknownReach`. The same rules apply in `find_by_complexity_and_coverage` and the complex-untested insight, which lists code with unknown test reach apart from the real gaps.
+**Coverage gaps.** `coverage_gaps` lists production code without strong test coverage, per scope, capped at 200 entries. It is a **one-hop list, not a coverage measurement**: a method that a test reaches through another method is still listed. Each entry therefore carries `testReachDepth` - the number of hops to the nearest directly tested method. An entry *without* a depth is one no test reaches at all; those are the real gaps to work first. A constructor is a hop of that walk: `new X(...)` reaches the constructor it binds and what that constructor calls, so a method only a constructor calls gets a depth too. So is a property read: a test that reads a property reaches what its getter calls, also through an interface or base property and through an indexer. A member that a test's data-source attribute names (`[MemberData]`, `[TestCaseSource]`, `[DynamicData]`) counts as reached by that test. An entry whose reach cannot be measured through an accessor is marked `unfollowedAccessor` instead of being counted as untested, and the answer counts such entries in `unfollowedAccessorCallers` (by kind in `unfollowedAccessorCallersByKind`). An event subscription (`+=`) is not a call: a handler of an event no test raises is marked `unfollowedRaise`, and an entry whose depth counts hops from a caller with one of these marks is marked `behindUnknownReach`. The same rules apply in `find_by_complexity_and_coverage` and the complex-untested insight, which lists code with unknown test reach apart from the real gaps.
 
 The population is disclosed, so a gap count can be read against its denominator: `judgedUnits` (the non-test, non-abstract methods the list is drawn from) out of `symbolsScanned`, plus `testProjectsExcluded` and `testFixtureTypesExcluded`. Abstract declarations (interface methods without a default implementation, abstract class methods) are excluded - a test covers the implementation, not the declaration. A type that declares a test-attributed method is treated as a test fixture, so its attribute-less `SetUp`, lifecycle and helper members - its constructors and its field and event initializers included - count as test code, not as uncovered production code; this also works for a fixture in a project whose name matches no test rule.
 

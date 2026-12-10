@@ -157,14 +157,15 @@ The warning is counted on the *effective* tool list, not on how many checkboxes 
 
 > `Project-type extras outside the task facets. Enabling a bundle adds its tools on top of the facet menus.`
 
-Each bundle has a switch and a pill naming the number of tools it adds. The current catalog contains two opt-in bundles:
+Each bundle has a switch and a pill naming the number of tools it adds. The current catalog contains three opt-in bundles:
 
 | Bundle | Adds | For |
 |---|---|---|
 | `Public API compatibility` | `compare_public_api` (pill `1 tool`) | Breaking public-API changes between two built assemblies. |
 | `Structure model export` | `export_model` and `close_session` (pill `2 tools`) | Writing the analysed structure of a solution as one JSON file for a viewer that reads it from disk, such as CodeCivitas, and freeing a solution's analysis when you are done with it. The MCP manual describes both tools. |
+| `SAP Business One forms` | `find_sap_form_items` (pill `1 tool`) | Mapping the `.b1f` forms of a SAP Business One add-on to the C# that drives them, with each item access judged against its form. New in 0.5.610.1. |
 
-Hover a bundle to see the tools it adds. Bundles are applied at server start; if the `AICB_MCP_TOOLS` environment variable is set, it still overrides the whole profile composition (outside the app, `AICB_MCP_TOOLS=lean,model-export` gives the complete 72-tool lean core plus this bundle's two tools, 74 in all - not the default profile's pool).
+Hover a bundle to see the tools it adds. Bundles are applied at server start; if the `AICB_MCP_TOOLS` environment variable is set, it still overrides the whole profile composition (outside the app, `AICB_MCP_TOOLS=lean,model-export` gives the complete 72-tool lean core plus this bundle's two tools, 74 in all - not the default profile's pool). The one exception is `AICB_MCP_TOOLS=profile,<bundle>` (aicb 0.5.610.1 or later): it keeps this profile's tools and adds the bundle.
 
 **`Effective tools/list`** - a read-only preview:
 
@@ -259,6 +260,8 @@ The preview is split into three zones because different clients expose different
 | `Behaviour zone - characters 512-2,047` | 512-2,047 | Behavior-changing rules and the profile's working style inside the prefix Claude Code was measured to expose in prompt assembly. |
 | `Post-prefix reference zone - from character 2,048` | from 2,048 | Reference and discovery material outside that measured prefix. It remains transported by the server and is available to Codex after tool loading. |
 
+A character made of two parts (an emoji, for example) is never split across two zones; it moves whole into the later one.
+
 Where the text crosses the line, the panel draws a real boundary with this explanation:
 
 > `Claude Code was measured to expose exactly the first 2,048 characters in prompt assembly. Text after this line remains available to Codex after its deferred MCP tool load; this is not a universal MCP-client limit.`
@@ -319,7 +322,7 @@ Below the header, a statistics strip aggregates the **live** table:
 | `Guided failures` | Calls that failed with `McpException`: the tool refused on purpose (an expired session, an unknown token). Not a defect. Shows a count and a share of all calls. |
 | `Argument binding` | Calls the SDK's argument binding rejected because the caller named an argument the tool does not have, or passed a value of the wrong type. The call never reached the tool, so it is neither a defect nor a refusal. A count here means the argument surface confused somebody. |
 | `Defect suspicion` | Calls that failed with any other exception type - a defect suspicion worth chasing. The `Errors` region breaks it down. |
-| `Pool covered` | Tools of the active profile's pool with at least one recorded call, out of the pool's size (shown as a muted `of N`). Deliberately not the same figure as the header's tool count, which counts every tool the recording ever saw. Without an active profile the pool is unknown and the figure stands alone as the plain count of tools that were called. |
+| `Pool covered` | Tools of the active profile's pool with at least one recorded direct call, out of the pool's size (shown as a muted `of N`). A tool that ran only inside a `batch` is not counted here; its row shows a `Batch` count. Deliberately not the same figure as the header's tool count, which counts every tool the recording ever saw. Without an active profile the pool is unknown and the figure stands alone as the plain count of tools that were called. |
 | `Sessions` | Number of distinct sessions that recorded calls. |
 | `Latency p50` | Median latency over every call that recorded one. The median, not the average: one cold-start call drags an average far off the typical case. |
 | `Payload p50` | Median result size over every call that recorded one. |
@@ -349,9 +352,9 @@ Columns with nothing to report show a dash rather than a `0`: `Guided`, `Binding
 
 Below the table the panel states: `Average is deliberately absent: one cold-start call drags it far off the typical case. The percentiles carry the honest center and tail.`
 
-A sentence below the table names the rows of the active profile's pool that have no recorded call, for example `3 of the 54 tools in the active profile's pool have no recorded call. Their rows carry 0 calls.` It can also name tools that were called but are not in today's pool. The sentence is not shown when no active profile resolves, when every tool in the pool has been called, or while a filter is active (it counts the whole pool, and would otherwise stand under a filtered table).
+A sentence below the table names the rows of the active profile's pool that have no recorded direct call, for example `3 of the 54 tools in the active profile's pool have no recorded direct call. Their rows carry 0 calls.` When some of them ran inside a `batch`, it adds how many (`1 of them ran inside a batch (see the Batch column), which the figure above does not count.`). It can also name tools that were called but are not in today's pool. The sentence is not shown when no active profile resolves, when every tool in the pool has been called, or while a filter is active (it counts the whole pool, and would otherwise stand under a filtered table).
 
-Note: the muted styling of an unused row and that sentence use slightly different evidence. A row counts as unused only when both its direct and its `Batch` count are zero. The sentence, however, counts direct calls only - so a tool that was used exclusively through `batch` can appear in that list without being muted, and it shows its `Batch` count. The two sources disagree deliberately; read the `Batch` column before treating such a name as unused.
+Note: the muted styling of an unused row and that sentence use slightly different evidence. A row counts as unused only when both its direct and its `Batch` count are zero. The sentence, however, counts direct calls only - so a tool that was used exclusively through `batch` can appear in that list without being muted, and it shows its `Batch` count; the sentence says how many such tools there are. The two sources disagree deliberately; read the `Batch` column before treating such a name as unused.
 
 The ranked part of the table is capped at the 200 most-used tools (the same cap the `usage_report` tool accepts). Tools beyond that appear only in the pool sentence or in the exported report.
 

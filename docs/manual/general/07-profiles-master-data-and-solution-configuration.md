@@ -281,7 +281,7 @@ Environment variables override the file for the process they are set in:
 
 | Variable | Effect |
 |---|---|
-| `AICB_MCP_TOOLS` | Tool selection: `all` exposes every tool including the opt-in infrastructure tools; literal `lean` exposes the complete 72-tool lean core; a comma-separated list of bundle names (from `list_skills`) and tool group names narrows or extends the selection, for example `lean,model-export`; `model-export-only` and `model-export-live` start a server for a model viewer; unset = no override, so the active profile's pool applies. |
+| `AICB_MCP_TOOLS` | Tool selection: `all` exposes every tool including the opt-in infrastructure tools; literal `lean` exposes the complete 72-tool lean core; a comma-separated list of bundle names (from `list_skills`) and tool group names narrows or extends the selection, for example `lean,model-export`; `profile,<bundle>` keeps the active profile's tools and adds the bundle (aicb 0.5.610.1 or later); `model-export-only` and `model-export-live` start a server for a model viewer; unset = no override, so the active profile's pool applies. |
 | `AICB_SHARED` | `1` makes `aicb mcp` use the shared server, as `--shared` does. |
 | `AICB_FOOTPRINT_DIR` | A folder: every aicb process then records there the tool calls that name a symbol and a timeline of all its tool calls (see "Environment variables" in the command-line reference). |
 | `AICB_MCP_SESSION` | Session cache, for example `ttlMinutes=120,maxSessions=4,sweepMinutes=15`. |

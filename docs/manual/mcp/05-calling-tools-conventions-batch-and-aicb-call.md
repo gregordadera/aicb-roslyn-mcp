@@ -11,18 +11,18 @@ A tool is reachable through up to four different doors. A tool that works throug
 | Path | What it is | What it reaches |
 |---|---|---|
 | 1 · `tools/call` | The normal MCP path a connected client uses. | Exactly the tools of the **active tool pool**. A name outside the pool is refused even though it is registered. |
-| 2 · `batch` / `measure` | The read-only dispatch registry behind the two meta-tools. | The **49 dispatchable tools** (see below). |
-| 3 · `aicb call <tool>` | A one-shot invocation from the command line, **without a running server**. | **All 84 tools**, reading and writing alike - this verb has no curation. |
+| 2 · `batch` / `measure` | The read-only dispatch registry behind the two meta-tools. | The **50 dispatchable tools** (see below). |
+| 3 · `aicb call <tool>` | A one-shot invocation from the command line, **without a running server**. | **All 85 tools**, reading and writing alike - this verb has no curation. |
 | 4 · `tools/list` | The parameter surface your client is shown. | The same set as path 1: listing and callability are read from one and the same live source, so they cannot disagree. |
 
 How many tools each path reaches, depending on how the server was started:
 
 | Path | Shipped default | Under "Full Select" | With `AICB_MCP_TOOLS=all` |
 |---|---|---|---|
-| 1 · `tools/call` | **54** | 72 | 84 |
-| 2 · `batch` / `measure` | **34** (49 registry entries minus the 15 outside the default pool) | 49 | 49 |
-| 3 · `aicb call` | **84** - no curation at all | 84 | 84 |
-| 4 · `tools/list` | **54** | 72 | 84 |
+| 1 · `tools/call` | **54** | 72 | 85 |
+| 2 · `batch` / `measure` | **34** (50 registry entries minus the 16 outside the default pool) | 49 | 50 |
+| 3 · `aicb call` | **85** - no curation at all | 85 | 85 |
+| 4 · `tools/list` | **54** | 72 | 85 |
 
 Two properties of this table are easy to misread:
 
@@ -70,7 +70,7 @@ The response has the shape `{ results: [ {tool, ok, result | error | omitted} ],
 | `error` | The failure message when `ok` is `false`. |
 | `omitted` | The reason an answer was left out of the response budget, with `ok` `false`. It is not a failure. |
 | `summary` | On an omitted JSON answer, where the budget has room left: its counts (for example `count`, `totalFound`). |
-| `note` | An optional disclosure, omitted when there is nothing to disclose (see "Silently dropped arguments"). |
+| `note` | An optional remark beside the answer (for example a slice tool's budget note), omitted when there is nothing to say. |
 
 **Response budget: 9,000 tokens.** A batch whose answers fit the total is returned untouched. Otherwise the small answers come back whole first, and the large answers share what is left. A slice tool (`get_context`, `explain_symbol`, `pack_for_task`) whose share reaches its floor of 8,000 tokens is rendered smaller to fit, and the note says so; a share below that floor, or the answer of any other large tool, is not cut. Such an answer is omitted: it carries `omitted` instead of `error`, `ok` is `false`, and the response counts the omitted answers in `omittedCount`. An omission means the query ran and its answer was left out to keep the batch inline, not that it failed - call that tool directly to get the answer; the omission quotes the size that direct call would return. Where the budget has room left, an omitted JSON answer keeps its counts under `summary` (for example `count` and `totalFound`), so the batch still tells you how large the omitted result is. A note that several answers repeat (the run-wide note about unresolved projects, for example) is sent in full once and referred to in the later answers, so more answers fit the budget. The budget trims only the **answer**; the work was already done. `measure` has no such budget, because it has nothing large to return.
 
@@ -93,7 +93,7 @@ Every tool name the refusal carries besides the refused one - the example bracke
 
 A sub-query naming a tool the server does not register at all gets a different opening sentence - "is not a tool this server registers at all - check the spelling first" - so a typo and a real tool at the dispatch boundary are distinguishable. An empty tool name is reported as a malformed query object, not as a bad tool name.
 
-### The 49 dispatchable tools
+### The 50 dispatchable tools
 
 These are the tools `batch` and `measure` can dispatch (alphabetical, as the refusal message prints them):
 
@@ -105,14 +105,15 @@ find_by_code_traits · find_by_complexity_and_coverage · find_by_concurrency_ri
 find_by_event_subscription · find_by_resource_leak · find_by_returns_semantic ·
 find_by_semantics · find_by_side_effects · find_dead_code · find_god_objects ·
 find_implementations · find_overrides · find_production_dead · find_resource_usages ·
-find_structural_twins · find_symbol · find_tests_for · find_unresolved_bindings ·
-find_usages · get_context · get_diagnostics · get_insight · get_type_hierarchy ·
+find_sap_form_items · find_structural_twins · find_symbol · find_tests_for ·
+find_unresolved_bindings · find_usages · get_context · get_diagnostics · get_insight ·
+get_type_hierarchy ·
 impact_of_change · instantiation_sites · lifecycle_of · list_insight_producers ·
 list_insights · list_skills · pack_for_task · resolve_injection · solution_metrics ·
 symbol_metrics · symbol_signature · trace_flow · type_dependency_path
 ```
 
-Fifteen of them (`check_doc_drift`, `check_pattern_drift`, `confidence_map`, `find_by_code_traits`, `find_by_complexity_and_coverage`, `find_by_concurrency_risk`, `find_by_resource_leak`, `find_by_returns_semantic`, `find_god_objects`, `find_production_dead`, `find_structural_twins`, `lifecycle_of`, `list_insight_producers`, `trace_flow`, `type_dependency_path`) are outside the shipped default pool: they dispatch under "Full Select", `AICB_MCP_TOOLS=all`, or a profile that exposes them, and are refused per item otherwise. `list_skills` and `list_insight_producers` take no session: as sub-queries they run and ignore the shared session. The other 35 registered tools are not dispatchable at all - call them directly.
+Sixteen of them are outside the shipped default pool. Fifteen (`check_doc_drift`, `check_pattern_drift`, `confidence_map`, `find_by_code_traits`, `find_by_complexity_and_coverage`, `find_by_concurrency_risk`, `find_by_resource_leak`, `find_by_returns_semantic`, `find_god_objects`, `find_production_dead`, `find_structural_twins`, `lifecycle_of`, `list_insight_producers`, `trace_flow`, `type_dependency_path`) dispatch under "Full Select", `AICB_MCP_TOOLS=all`, or a profile that exposes them; `find_sap_form_items` dispatches where its opt-in bundle `sap-b1` is switched on (or under `AICB_MCP_TOOLS=all`). Each is refused per item otherwise. `list_skills` and `list_insight_producers` take no session: as sub-queries they run and ignore the shared session. The other 35 registered tools are not dispatchable at all - call them directly.
 
 ### Counting sub-queries
 
@@ -131,7 +132,7 @@ The tally is reported by `usage_report` under `subQueries` (uncapped, sorted by 
 
 `measure` answers "how big **would** this answer be" - the exact token count, without returning the answer. Use it to decide before you pull: whether a call is worth making, which `budget` to pass to a slice tool (`get_context`, `explain_symbol`, `pack_for_task`), or whether to narrow `scope` first.
 
-`measure` takes the **same parameters as `batch`** (`sessionId`, `queries`, maximum 16) and dispatches through the same read-only registry, so it accepts exactly the 49 tools above and refuses the same tools with the same refusals.
+`measure` takes the **same parameters as `batch`** (`sessionId`, `queries`, maximum 16) and dispatches through the same read-only registry, so it accepts exactly the 50 tools above and refuses the same tools with the same refusals.
 
 The response is `{ measurements: [...], count, okCount, totalTokens }`. Per entry:
 
@@ -154,7 +155,7 @@ Note: `measure` has exactly one steering deviation. For `export_markdown` - whic
 
 ## 5.4 `aicb call`: one-shot invocation without a server
 
-`aicb call <tool>` invokes one MCP tool from the command line without starting a stdio server. It is meant for validating any tool - including a brand-new or non-default-pool one - in a single process.
+`aicb call <tool>` invokes one MCP tool from the command line without starting a stdio server. It is meant for validating any tool - including a brand-new or non-default-pool one - in a single process. Each call that names a solution is its own process and analyzes the solution again (seconds to minutes on a large one; only the MSBuild load is cached between calls), so for several questions use `aicb mcp`, whose session keeps the analysis warm. `aicb call --help` says the same.
 
 ```
 aicb call <tool> [--sln <path>] [--arg name=value]... [--db-path <path>] [--batch-budget <tokens>]
@@ -178,7 +179,7 @@ aicb call export_model --sln C:/repo/App.sln --arg outputPath=C:/out/App.model.j
 aicb call batch --sln C:/repo/App.sln --arg queries='[{"tool":"find_usages","args":{"symbol":"OrderService"}},{"tool":"get_type_hierarchy","args":{"typeName":"OrderService"}}]'
 ```
 
-**How an argument is resolved.** In this order: an explicit `--arg name=value`; the accepted alias spelling of that tool (see below; the real name always wins); for `sessionId` and `solutionPath` only, the value of `--sln`; the parameter's default; otherwise an error of the form `missing required argument '<name>': pass --arg <name>=<value>` (plus `(or --sln <path>)` for a session parameter). A `--arg` token without `=` is a user error.
+**How an argument is resolved.** In this order: an explicit `--arg name=value`; the accepted alias spelling of that tool (see below; the real name always wins); for `sessionId` and `solutionPath` only, the value of `--sln`; the parameter's default; otherwise an error of the form `missing required argument '<name>': pass --arg <name>=<value>` (plus `(or --sln <path>)` for a session parameter). A `--arg` token without `=` is a user error, and so is an argument name the tool does not take: the call is refused with the tool's real parameter list, as on the server (names are compared without regard to case here).
 
 **How a value is converted.** `string`, `bool`, `int`, `long`, `double`, `enum` (case-insensitive) and `string[]` (a JSON array or a comma-separated list) are read directly. Any other type is deserialized from JSON with the same options as `tools/call`, which is how a complex argument such as `batch`'s `queries` can be passed as `--arg queries='[...]'`. Windows PowerShell 5.1 strips the double quotes from a native program's arguments, so such a value arrives without them; there, write each double quote as `\"` (`--arg 'queries=[{\"tool\":\"find_usages\"}]'`), or run the command from PowerShell 7.3 or later, cmd or bash. For a value that holds a space, put `--%` before the first `--arg` and double-quote the whole argument (after `--%` PowerShell passes the rest of the line to the program as written, expanding only `%NAME%` variables). Windows PowerShell 5.1 also writes a redirected output file (`1> file`) as UTF-16 with a byte order mark; when a UTF-8 JSON reader follows, redirect under PowerShell 7 or `cmd /c`. When a rejected value looks like JSON with every double quote removed, the error is followed by a `hint:` line that says so, and the help of `--arg` names the same rule. Numbers are read with the invariant culture: write `0.6`, not `0,6`. A decimal comma is rejected with a hint naming the cause, because on a German, French or Spanish desktop `0,6` looks perfectly well formed.
 
@@ -214,15 +215,15 @@ The real name always wins: if you pass both, the canonical argument binds and th
 
 Note: `analyze_solution(path)` is deliberately **not** aliased. It takes three path-shaped parameters (`solutionPath`, `layerProfile`, `dbPath`), so a bare `path` does not identify one, and a silently wrong bind would be worse than the honest failure it replaces.
 
-## 5.6 Silently dropped arguments
+## 5.6 Arguments a tool does not take
 
-The MCP SDK binds the arguments it recognizes and drops the rest without a word. aicb discloses this instead of refusing: a call that named an argument the tool does not declare succeeds, but the answer carries a notice naming the dropped arguments - up to eight of them, then `(+N more)` - and states that the answer was computed as if they had not been sent, followed by the tool's real parameter list. The notice is an HTML comment beginning `<!-- ignored-arguments:` so it is machine-readable.
+The MCP SDK binds the arguments it recognizes and drops the rest without a word. aicb refuses such a call instead of answering it: a call that names an argument the tool does not declare fails before the tool runs, and the error names the unknown arguments - up to eight of them, then `(+N more)` - followed by the tool's real parameter list, required ones marked `(required)` (the message is quoted under "Unknown arguments are refused"). Accepted aliases are resolved first, so a call that used one is not refused.
 
-In `batch` and `measure` this disclosure cannot ride on the call envelope, because the entry point only sees `{sessionId, queries}`. It therefore travels per result entry in the `note` field, and aliases are resolved first - a call that used an accepted alias is not reported as ignored.
+In `batch` and `measure` the refusal cannot ride on the call envelope, because the entry point only sees `{sessionId, queries}`. It therefore applies per sub-query: the sub-query that sent the name reports `ok: false` with the refusal as its `error`, and the others still answer. `aicb call` refuses the same way and compares names without regard to case.
 
 ## 5.7 Which tools write
 
-Thirteen of the 84 tools change something and are not marked read-only in `tools/list`; **71 are read-only**. Of the thirteen, four only change the in-memory session state, and nine can write to your file system or a database. No writing tool modifies source code that Roslyn reads.
+Thirteen of the 85 tools change something and are not marked read-only in `tools/list`; **72 are read-only**. Of the thirteen, four only change the in-memory session state, and nine can write to your file system or a database. No writing tool modifies source code that Roslyn reads.
 
 | Write target | Tools | Notes |
 |---|---|---|
