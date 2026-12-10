@@ -260,7 +260,7 @@ The preview is split into three zones because different clients expose different
 | `Behaviour zone - characters 512-2,047` | 512-2,047 | Behavior-changing rules and the profile's working style inside the prefix Claude Code was measured to expose in prompt assembly. |
 | `Post-prefix reference zone - from character 2,048` | from 2,048 | Reference and discovery material outside that measured prefix. It remains transported by the server and is available to Codex after tool loading. |
 
-A character made of two parts (an emoji, for example) is never split across two zones; it moves whole into the later one.
+A character stored as two UTF-16 units (a surrogate pair, as most emoji are) is never split across two zones; it moves whole into the later one.
 
 Where the text crosses the line, the panel draws a real boundary with this explanation:
 

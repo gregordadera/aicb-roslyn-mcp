@@ -355,7 +355,7 @@ The same rule holds inside `batch` and `measure` (only the sub-query that sent t
 
 ### On a failed call
 
-A mistyped required parameter fails before the tool is entered. The error then names the tool's real arguments instead of only reporting the failure:
+A missing required parameter fails before the tool is entered. The error then names the tool's real arguments instead of only reporting the failure:
 
 ```text
 <ExceptionType>: <cause> - This is an ARGUMENT-BINDING failure: the call never reached the tool, so retrying it unchanged fails identically. <tool> takes: <parameter list, required ones marked (required)>. You sent: <names>. Not a parameter of this tool: <names>.

@@ -273,6 +273,7 @@ are measured, and where the published scale benchmark stands.
 | How large would these answers be before I pull them? | `measure` |
 | Where is this property or resource used in XAML/AXAML? | `find_binding_usages`, `find_resource_usages` |
 | Which markup bindings cannot be resolved safely? | `find_unresolved_bindings` |
+| Which code drives this SAP Business One form item, and which item access would fail only at runtime? | `find_sap_form_items` |
 | What changed between two analyzed states? | `semantic_diff`, `diff_review` |
 | Does this change set violate a policy or public contract? | `evaluate_change_set`, `compare_public_api` |
 | Is the claim that this symbol is unused, untested or absent actually supported? | `assert_absence`, `verify_claim` |
@@ -283,7 +284,7 @@ are measured, and where the published scale benchmark stands.
 The default profile exposes every tool in this table except `semantic_diff`,
 `diff_review`, `find_by_concurrency_risk`, `find_by_resource_leak`,
 `find_structural_twins`, `check_pattern_drift` and `check_doc_drift`, which need the
-Full Select profile, and `compare_public_api`, which is opt-in (see
+Full Select profile, and `compare_public_api` and `find_sap_form_items`, which are opt-in (see
 [Tool sets and Agent Skills](#tool-sets-and-agent-skills)).
 
 These tools form a broader capability map rather than a flat search catalog:
@@ -576,8 +577,8 @@ with the tools the server serves (`aicb skills sync` does it on request). If the
 folder), it also registers the server in that client's own configuration and
 writes the skill to `.agents/skills/`, where both read skills. If it detects
 Claude Code, Codex or OpenCode project configuration, it also installs a
-**symbol guard** that blocks C# symbol searches by grep and redirects the agent
-to the semantic tool. This intentionally changes agent behavior. For Claude Code
+**symbol guard** that blocks C# symbol searches by grep outside test projects and
+redirects the agent to the semantic tool. This intentionally changes agent behavior. For Claude Code
 it also adds a session-start hook that keeps the aicb skill files in step with
 the served tools (`aicb skills sync`). Opt out of both with:
 

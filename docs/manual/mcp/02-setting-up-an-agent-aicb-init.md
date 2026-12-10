@@ -335,7 +335,7 @@ warning: "aicb" is installed 2 times. Every MCP client starts the FIRST one; upd
   Keep one. With the desktop app: keep the installer and run 'dotnet tool uninstall -g aicb-roslyn-mcp' (installed before 0.5.465.11: 'dotnet tool uninstall -g AIContextBuilder'). Without it: uninstall "AI Context Builder" in Windows Settings > Apps.
 ```
 
-If the folder holds SAP Business One forms (`.b1f` files; build output, `.git`, `.vs`, `.claude`, `node_modules`, `packages`, `TestResults` and linked folders are not searched), the run also offers the opt-in bundle `sap-b1`, whose tool `find_sap_form_items` is not in the default tool list: for each server list it wired, it prints the `AICB_MCP_TOOLS` setting to add, in that list's own syntax. Where an entry already serves the bundle it says so, and where every entry does, it only says that the bundle is already enabled. It writes nothing for this - adding the setting is your choice.
+If the folder holds SAP Business One forms (`.b1f` files; build output, `.git`, `.vs`, `.idea`, `.claude`, `node_modules`, `packages`, `TestResults` and linked folders are not searched), the run also offers the opt-in bundle `sap-b1`, whose tool `find_sap_form_items` is not in the default tool list: for each server list it wired, it prints the `AICB_MCP_TOOLS` setting to add, in that list's own syntax. Where an entry already serves the bundle it says so, and where every entry does, it only says that the bundle is already enabled. It writes nothing for this - adding the setting is your choice.
 
 The run ends with the step it cannot take for you:
 

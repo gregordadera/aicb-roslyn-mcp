@@ -255,7 +255,7 @@ Methods: 4
 
 - The `.csproj` of every included project is always written.
 - A `.xaml` file is written only when it is tied to the included code slice - either its code-behind type is part of the document, or an included type references or binds it. A `.xaml` file that declares a DTD is included as plain text; its DTD is not processed.
-- A SAP Business One form (`.b1f`) is written when its form class is part of the document. It is written from the analysis rather than as XML: the form header and class and one line per item (UID, type, caption and tab), with more detail at each higher level (data binding, the field the code assigns, the handlers, the accesses that do not fit the form), and the raw B1 Studio XML at the `Source` level. Its default level is `Normal`.
+- A SAP Business One form (`.b1f`) is written when its form class is part of the document. It is written from the analysis rather than as XML: the form header and class and one line per item (UID, type, caption and tab), with more detail at each higher level (data binding, the field the code assigns, the handlers) and, at every level, the accesses that do not fit the form at the end, and the raw B1 Studio XML at the `Source` level. Its default level is `Normal`.
 
 Each file becomes a `FILE` block whose attributes name the relative path, the file type and both sizes, followed by the file content:
 

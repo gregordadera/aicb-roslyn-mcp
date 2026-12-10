@@ -103,7 +103,7 @@ As in the direct refusal, the `list_mcp_profiles` sentence appears only where th
 
 An MCP client binds the arguments it recognizes and drops the rest without a word. Left alone, a wrong name for an optional parameter would produce no error at all and answer a different question than the one asked, so the server refuses every call that names an argument its tool does not take.
 
-**Form A - the wrong name belongs to a required parameter.** The call fails to bind, and the server makes the failure diagnosable:
+**Form A - a required parameter is missing.** The call fails to bind, and the server makes the failure diagnosable:
 
 ```
 <ExceptionType>: <cause> - This is an ARGUMENT-BINDING failure: the call never reached the tool, so retrying it unchanged fails identically. <tool> takes: <parameters, required marked>. You sent: <...>. Not a parameter of this tool: <...>.
@@ -115,7 +115,7 @@ If the parameter inventory cannot be read, the middle part falls back to:
 Compare your arguments against this tool's input schema in tools/list - argument names are NOT uniform across the tool surface.
 ```
 
-**Form B - the wrong name is not a parameter at all.** The call is refused before the tool runs:
+**Form B - a name the tool does not take, a misspelled required parameter included.** The call is refused before the tool runs:
 
 ```
 The call was refused rather than answered without it: <names> is not a parameter of <tool>, and an answer that ignored it would answer a different question than the one asked. <tool> takes: <parameters, required marked>. Call again with the parameter you meant, or without the argument.

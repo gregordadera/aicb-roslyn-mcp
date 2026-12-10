@@ -49,7 +49,7 @@ The `toolSpec` values in detail:
 | `"profile,<bundle>"` | The active profile's tools plus the tools of an opt-in bundle; the set still follows the active profile (aicb 0.5.610.1 or later) |
 | a bundle name, alone or in the list | The tools of an opt-in bundle; `lean,model-export` is the 72-tool lean core plus `export_model` and `close_session`, 74 tools |
 
-An explicit spec - from the file or from `AICB_MCP_TOOLS` - makes the exposed set **static**: it no longer follows the active MCP profile. The exception is a spec that starts with `profile`, which keeps following it. Without an explicit spec, the active profile is resolved when the server starts; profile edits require a restart.
+An explicit spec - from the file or from `AICB_MCP_TOOLS` - makes the exposed set **static**: it no longer follows the active MCP profile. The exception is a spec that holds the token `profile`, which keeps following it. Without an explicit spec, the active profile is resolved when the server starts; profile edits require a restart.
 
 A `methods:`-prefixed, comma-separated list of tool function names (for example `methods:find_usages,get_context`) is also accepted by the same setting, if you want to select individual tools rather than whole groups.
 
