@@ -49,7 +49,7 @@ and the [getting started guide](https://github.com/gregordadera/aicb-roslyn-mcp/
 
 [CodeCivitas](https://github.com/gregordadera/CodeCivitas) turns the map AICB builds into a city you can walk
 through: projects become towns, namespaces districts, types buildings. Your coding agent guides you through it, and
-every building leads to the real code. It is free and open source, and version 0.2.1 is out. It needs AICB 0.5.600.1 or later.
+every building leads to the real code. It is free and open source, and version 0.2.2 is out. It needs AICB 0.5.600.1 or later; with 0.5.610.1 its lens Impact names every test class that reaches a type.
 
 [![CodeCivitas: a C# solution as a city, by day and night, with lenses and the code beside it](docs/assets/codecivitas.jpg)](https://github.com/gregordadera/CodeCivitas)
 
@@ -357,15 +357,15 @@ the .NET 10 SDK, installs the published tool, restores the solution and runs
 written:
 
 ```yaml
-- uses: gregordadera/aicb-roslyn-mcp@v0.5.600.1
+- uses: gregordadera/aicb-roslyn-mcp@v0.5.610.1
   with:
-    version: 0.5.600.1
+    version: 0.5.610.1
     solution: App.sln
     output: artifacts/context.md
     fail-on: "critical>0 OR debt>120min"
 ```
 
-The example pins both halves: `@v0.5.600.1` fixes the action, `version` fixes the package it
+The example pins both halves: `@v0.5.610.1` fixes the action, `version` fixes the package it
 installs. Without `version` the action installs the newest published package, and `@main`
 follows every change to the action, so neither belongs in a build you depend on. A release
 tag can in principle be moved; the full commit SHA of that tag is the immutable form. Further
