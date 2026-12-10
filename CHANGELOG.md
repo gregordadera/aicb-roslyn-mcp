@@ -4,7 +4,7 @@ Versions follow `Major.Minor.Series.Build`. The build number rises by one for ev
 change that lands, so gaps between published versions are normal - not every build is
 released.
 
-## 0.5.610.1 (unreleased) - SAP Business One forms, the test classes behind each type for CodeCivitas, tests that pin a constant's text, and a call with an unknown argument is refused
+## 0.5.610.1 (2026-12-10) - SAP Business One forms, the test classes behind each type for CodeCivitas, tests that pin a constant's text, and a call with an unknown argument is refused
 
 **Who is affected.** Everyone on the MCP server: reconnect your client once, because the descriptions or input schemas of 11 of the 54 default tools changed: `batch`, `calls_external`, `detect_circular_dependencies`, `find_by_side_effects`, `find_tests_for`, `find_unresolved_bindings`, `find_usages`, `impact_of_change`, `list_mcp_profiles`, `review_context` and `usage_report`. Outside the default pool, `find_god_objects` changed, and so did the input schema of `export_model`. No tool was removed or renamed, and no parameter was removed or renamed. Scripts and agents that send an argument a tool does not take must read the first point under "Scripts that read these answers": such a call is now refused instead of answered.
 
