@@ -4,6 +4,124 @@ Versions follow `Major.Minor.Series.Build`. The build number rises by one for ev
 change that lands, so gaps between published versions are normal - not every build is
 released.
 
+## 0.5.610.1 (unreleased) - SAP Business One forms, the test classes behind each type for CodeCivitas, tests that pin a constant's text, and a call with an unknown argument is refused
+
+**Who is affected.** Everyone on the MCP server: reconnect your client once, because the descriptions or input schemas of 11 of the 54 default tools changed: `batch`, `calls_external`, `detect_circular_dependencies`, `find_by_side_effects`, `find_tests_for`, `find_unresolved_bindings`, `find_usages`, `impact_of_change`, `list_mcp_profiles`, `review_context` and `usage_report`. Outside the default pool, `find_god_objects` changed, and so did the input schema of `export_model`. No tool was removed or renamed, and no parameter was removed or renamed. Scripts and agents that send an argument a tool does not take must read the first point under "Scripts that read these answers": such a call is now refused instead of answered.
+
+- **One new tool, opt-in:** `find_sap_form_items`, in the new `sap-b1` bundle (see "SAP Business One forms"). It is not in the default pool. The default profile still serves 54 tools and the lean core (Full Select) 72; the complete server surface is now 85 tools (84 in 0.5.600.1), 72 of them marked read-only.
+- **New optional parameter:** `detect_circular_dependencies` takes `pair`. Old calls behave as before.
+- **Schema:** `find_god_objects` lists `minMembers` without a default of 25. A call that passes it behaves as before; without it, see "MCP tool sets, profiles and agent setup".
+- **New `AICB_MCP_TOOLS` form:** `profile,<bundle>` serves the active MCP profile's tools plus the bundle's.
+
+**Scripts that read these answers should check the following.** No field was removed or renamed. One behaviour change can break an old call:
+
+- **Breaking: an argument a tool does not take now refuses the call.** Earlier versions answered such a call as if the argument had not been sent and added a note naming it, so an answer that looked filtered could be unfiltered. Now the call fails with an error that names the arguments the tool does not take and lists the parameters it does take, the required ones marked `(required)`. This holds for direct tool calls, for each sub-query of `batch` and `measure` (only that sub-query fails, with `ok: false` and the refusal as its `error`; the others still run) and for `aicb call` (which compares names without regard to case). A name is refused even when its value is `null`. Accepted parameter aliases still work, and a `sessionId` repeated inside a `batch` sub-query's `args` is still ignored. `batch` and `measure` sub-query results therefore no longer carry a `note` naming ignored arguments. In `usage_report`, refused calls count under `argumentBindingErrors`, and `ignoredArgumentCalls` now counts only `batch` or `measure` calls that answered while one of their sub-queries was refused.
+
+New fields and values:
+
+- **`find_by_side_effects`:** with an `effect` filter, each hit carries `effectSource` (`own-body`, `call` or `unrecorded`) and, for `call`, `via`, the method the effect arrives through. Every hit can carry `writes`, the `io` and `database` effects for which a known write call was found.
+- **`find_tests_for`:** the `matchReason` value `literal` and the count `literalTotal` (left out at 0). `review_context` carries `literalTotal` as well, and `impact_of_change` a `pinnedByLiteral` block (`note`, `count`, `tests`). See "Tests that pin a constant's text".
+- **`find_usages`:** on a property whose type a serializer reads, `serializers`, the block `impact_of_change` already carried (`note`, `count`, `testCount`, `sites`, `namePinnedBy`). A SAP Business One form is listed as a user named `<file> (b1f)`.
+- **`detect_circular_dependencies`** with `pair`: a `pair` block with `fromNamespace`, `toNamespace`, `inCycle`, `typeEdges` (`fromType`, `toType`), `typeEdgeCount`, and where they apply `docCrefOnly` and `unscannedNamespaces`.
+- **`list_mcp_profiles`:** every profile carries `toolSelectionSource` (`methods`, `facets`, `skills` or `default-pool`), the setting its tool list was built from. A profile with a working style (`hasSkill: true`) carries `skillSources` (`guidanceFacets`, `styles`, `freeText`).
+- **`find_unresolved_bindings`:** `razorFilesScanned` and `razorNote` when the solution has `.razor` files.
+- **`find_god_objects`:** `minMembersFrom`, where the floor came from when `minMembers` was not passed.
+- **`export_model`** with `include` `testedBy`: `testedByTypes` per type and member, `testedByTypesTotal` where the list is cut, and `analyses.testedBy` at `version` 2 with `typesCap` and `typesCapped`.
+- **`list_insights`:** the new finding id `design-sap-b1-form-item-mismatch`.
+- **Changed values.** Signature strings in `find_symbol`, `symbol_signature`, `describe_api_surface` and `export_model` show explicit interface implementations, generic constraints, variance and `new` on events as declared (see "Signatures"). `call_graph` writes its `edges` list last, after `truncated`, `rootedAt` and the notes, so a client that cuts a long answer still sees them. `get_diagnostics` reports an error in generated Razor code at its `.razor` file and line, and keeps two identical errors on one line apart when their columns differ, so its counts can rise. `review_context`, `diff_review` and `impact_of_change` add a `note` to some answers with risk `none` (see "Who uses this symbol").
+- **Counts can move.** `find_by_side_effects` and the other side-effect answers judge calls into `System.Data` per member, so in-memory `DataTable` and `DataSet` work no longer counts as database access. `find_tests_for` and `coverage_gaps` credit tests through their data sources. Dependency lists, usage counts and `find_dead_code` can gain entries (types used only in lambda signatures, generic arguments of objects created in method bodies, your own types named like a type parameter) and lose some (outside types written as an array or a nullable value type). `export_model`'s `testedBy` entries and `testedByTotal` change on solutions with abstract test base classes.
+
+**After updating:**
+
+- **Saved data.** Snapshots and saved sessions written by an earlier version are analyzed again the first time they are reused.
+- **Symbol guard.** A guard that `aicb init` or `install_agent_hooks` installed earlier is kept as it is. To get the new behaviour in test projects (see "MCP tool sets, profiles and agent setup"), run `install_agent_hooks` with `force: true` or `aicb init --force`.
+- **Bundles on mixed versions.** `AICB_MCP_TOOLS=profile,<bundle>` needs aicb 0.5.610.1 or later. An older aicb reads only `lean,<bundle>`, which still works and means the same as before; keep that form in a configuration that older versions also read. The `sap-b1` bundle is new: no older aicb has it under any spelling.
+- **Desktop app.** The built-in quality profiles get their new names and descriptions in an existing database, unless you edited or hid them.
+
+### SAP Business One forms
+
+- aicb reads the `.b1f` forms that B1 Studio writes and binds each to its form class (the class marked with `SAPbouiCOM.Framework.FormAttribute`). `find_usages` lists a form as a markup user of its class, and a zero `find_usages` or `impact_of_change` answer names `.b1f` among the markup kinds it found none of. Editing a `.b1f` file makes the session stale, and the next refresh reads the form again.
+- **`find_sap_form_items`** maps the forms to the C# that drives them. Without `form` it lists every form (file, form type, title, item count, classes and the verdict counts of their item accesses) and the form classes no `.b1f` was found for. With `form` (a `.b1f` path or file name, a form type or a form class name) it lists that form's items in form order: UID, type, caption, tab, data binding, the fields the code assigns them to, casts, handlers and code sites. With `item` (a UID, a field name or part of a caption) it lists only the matching items, across all forms when `form` is left out.
+- Every `GetItem` and `GetSpecificItem` access is judged against its form: `ok`, `unknownItem` (the form declares no such UID), `typeMismatch` (a cast to an interface the item's type does not have) or `unjudged`, with the reason. Both mistakes otherwise fail only at runtime. An access whose UID is not a constant is only counted.
+- **`list_insights`** reports item accesses that do not fit their form as `design-sap-b1-form-item-mismatch` (warning). The finding is on in the built-in Default and Strict quality profiles and off in Disabled.
+- **Markdown export:** a form whose class is in the export is written into `BUILD_AND_UI_FILES` from the analysis: the form, its class and its items with UID, type, caption and tab, with more detail at each higher stage and the raw XML at the highest. The desktop app lists `.b1f` on "Other File Types" as "SAP Business One form" and shows it as a file kind of its own in the solution tree.
+- **Switch the tool on** with `AICB_MCP_TOOLS=profile,sap-b1` in the aicb server entry's environment and restart the client, or enable the bundle "SAP Business One forms" in an MCP profile of the desktop app and start `aicb mcp --mcp-profile <profile-id>`. The form reading, the `find_usages` entries, the insight and the export work without the bundle.
+- `aicb init` counts the `.b1f` files in the folder and, where it finds any, prints for each server entry it wired the setting that adds the bundle, in that entry's syntax, or says that the bundle is already enabled. It writes nothing for this. `server_info` names the form count and how to switch the bundle on when a held solution has forms and the tool is not served.
+
+### export_model: the test classes behind each type, for CodeCivitas
+
+- [CodeCivitas](https://github.com/gregordadera/CodeCivitas) 0.2.2, released together with this version, reads `testedByTypes`: with aicb 0.5.610.1 its Impact lens names every test class that reaches a type.
+- With `include` `testedBy`, every type and member that tests reach also carries `testedByTypes`: the test classes that reach it, each with `testType` and `methods` (how many of its tests reach the node), strongest reason first. Up to 1000 classes are listed per node; only where that cap cuts the list does `testedByTypesTotal` count them. `analyses.testedBy` is now `version` 2 and carries `typesCap` and `typesCapped`.
+- An inherited test now counts once for every non-abstract class that derives from its class, with that class as `testType` and the base method as `testMethod`. Earlier versions listed it once under its abstract base class. A test in an abstract class nothing derives from stays with that class.
+
+### Tests that pin a constant's text
+
+- `find_tests_for` on a `const string` field lists a test that writes the constant's text (12 characters or more) in a string literal without naming the constant. Such a row has `matchReason` `literal`: it ranks after the rows with call and dispatch evidence and before the name guesses, and is counted in `literalTotal`. This also covers a constant built from other constants, raw string literals and literals with escape sequences.
+- `impact_of_change` on such a field adds `pinnedByLiteral`, naming up to 10 of those tests: changing the constant's text breaks them although none of them names it.
+- `review_context` carries `literalTotal`. `assert_absence` with `no_tests` and the tests section of `prepare_task` word `literal` rows apart from the name matches.
+
+### Side effects
+
+- `find_by_side_effects` with an `effect` filter says for each hit where that effect comes from: its own body, a call (with `via`, the method it arrives through) or `unrecorded`. Without a filter the answer is unchanged.
+- `find_by_side_effects` says which `io` and `database` effects write (`writes`), from a known write call in the method or in a method it calls, for example `File.WriteAllText`, `ExecuteNonQuery`, `SaveChanges`, Dapper's `Execute` and `Insert`, and EF Core's `ExecuteUpdate` and `ExecuteDelete`. An effect missing from `writes` is no proof that the method only reads.
+- Calls into `System.Data` are judged per member: ADO.NET interfaces such as `IDbConnection`, `IDbCommand` and `IDataReader`, `DataTable.Load`, `DataSet.Load` and reads by column name count as database access; `WriteXml`, `ReadXml`, `WriteXmlSchema`, `ReadXmlSchema` and `InferXmlSchema` with a file name count as file I/O; in-memory calls such as `Clone`, `NewRow` and `Select` no longer count as database access.
+
+### Signatures
+
+- `find_symbol`, `symbol_signature` and `export_model` show an explicit interface implementation as it is declared, with the interface in front of the name and no access modifier (`void IDisposable.Dispose()`), instead of as a `private` member.
+- Method signatures show generic constraints (`where T : class`, `new()`, `notnull`, `unmanaged`, `struct`, constraint types), and a type's declaration shows variance (`out T`, `in TKey`) and its own `where` clauses.
+- `describe_api_surface` and `symbol_signature` show `new` on an event that hides an inherited one, and `export_model` no longer links such an event to the event it hides.
+- The desktop app's symbol details show a method's signature as `symbol_signature` does, and the access label above it stays empty for an explicit interface implementation.
+
+### Who uses this symbol and what a type depends on
+
+- `explain_symbol` and `get_context` started from a method no longer pull in a type of the same name from another namespace that does not declare that method.
+- `resolve_injection` reads registrations made through a helper method that only passes a key on to another helper, also through chains of such helpers and when the key is passed as `key!`, `(object?)key` or `(key)`.
+- `find_tests_for` and `coverage_gaps` credit a test with the member its `[MemberData]`, `[TestCaseSource]` or `[DynamicData]` attribute names, like a method the test calls.
+- `impact_of_change`: when a method carries an attribute a framework finds it by (an MCP tool, a route or a function trigger, for example) and its only recorded callers are tests, risk `none` comes with a `note` that a caller arriving through the attribute leaves no reference, so a rename or a parameter change can break it without a compiler error.
+- `review_context` and `diff_review`: a row whose symbol has no recorded user and risk `none` carries a `note` that this is no proof the symbol is unused or safe to change (dependency injection, reflection, markup bindings and generated code leave no reference), pointing to `impact_of_change`.
+- `find_usages` and `find_dead_code` count a type that appears only as a parameter or return type of a lambda, an anonymous method or a local function as used.
+- `instantiation_sites` and `lifecycle_of` list a constructor that takes `IRepository<X>` as an injection site of `IRepository`, not of `X`.
+- A type of your own named like a type parameter (`T`, `Q`, `TKey`) is no longer dropped: it appears in dependency lists and coupling, and its users are listed.
+- A method that writes `new Box<Foo>()` now lists `Foo` among the types it uses, as a property of type `Box<Foo>` already did, also through an array or a nullable value type. An outside type written as an array or a nullable value type in a method body (`Ext.Box<Order>[]`, `Ext.Point?`) no longer stays in a type's dependency list as if it were your own type of the same simple name.
+- `find_dead_code` no longer lists a `CanExecute` method named by `nameof` in parentheses (`CanExecute = (nameof(CanSave))`).
+- XAML: a markup extension under an xmlns prefix bound to any URI, such as `urn:`, is read like one under an `http` URI, and a `Setter`, `Trigger` or `Condition` that names its property in parentheses (`Property="(local:Panel.Spacing)"`) names the same property as the bare form.
+- When a project folder cannot be listed, the views note of the fan-in tools says so (`VIEWS NOT LISTED: ...`) instead of reading as a folder without views.
+- `detect_circular_dependencies` with `pair` (`'From.Namespace -> To.Namespace'`, as an edge names it) lists every type reference that crosses that boundary, not only the one example edge, and says whether both namespaces sit in one cycle. A malformed pair, or a namespace paired with itself, is refused. It also works inside `batch`.
+
+### Loading, diagnostics and Razor
+
+- `get_diagnostics` reports a compiler error in generated code that maps back to a source file at that file's line: an unknown member in a Blazor component reads `Counter.razor:2` instead of a line of the generated C#. `export_model`'s `diagnostics` part uses the same file.
+- `find_unresolved_bindings` counts the solution's `.razor` files in `razorFilesScanned` and explains in `razorNote` that it does not judge them: the Razor compiler checks them, and `get_diagnostics` reports an unknown member at its `.razor` line.
+- Two build warnings known to leave a project's load complete no longer count as design-time build failures: Avalonia's `AVA3001` and protoc's "Import ... is unused". `get_diagnostics` no longer lists them under `designTimeBuildFailures`, and such a load is reused from the design-time build cache on the next open.
+- On Linux and macOS, a Visual Studio Web Site entry that a solution names by its folder is recognized and set aside, as on Windows, and the source-text cache no longer keeps files that lie on a network mount.
+
+### Export (Markdown)
+
+- The `Return:` line of a method block shows the return type as declared, with a nullable `?` and `ref` or `ref readonly` (`Return: Task<ColorPreset?>` instead of `Return: Task<ColorPreset>`).
+- An extension method's receiver is written with `this`, and the signature-only method list of a type whose source the budget left out shows an explicit interface implementation as declared and keeps a generic method's `where` clauses.
+- `RelativePath`, `Path` and `SourceFilePath` are written with forward slashes on every operating system (on Windows earlier with backslashes), so one solution exports the same text everywhere.
+- Dependency lists can gain the generic arguments of objects created in method bodies (see "Who uses this symbol and what a type depends on").
+- Markdown answers requested with `lean: false`, which open with a YAML frontmatter, carry aicb's leading setup notes after the frontmatter instead of before it, so a YAML parser still reads the frontmatter.
+
+### MCP tool sets, profiles and agent setup
+
+- `AICB_MCP_TOOLS=profile,<bundle>` keeps the tools of the active MCP profile, still following it as without the variable, and adds the bundle's tools; it works for each connection of the shared server too. `lean,<bundle>` keeps its meaning: the whole lean core plus the bundle, whatever the profile narrows. The sentence that says how to switch a bundle on (in the refusal of a call to a tool of a bundle that is not switched on, in the `enable` of `list_skills` bundles and in `docs`) now names `profile,<bundle>`, for example `profile,model-export`, and, for a bundle an earlier release already had, that an older aicb reads only `lean,<bundle>`.
+- `list_mcp_profiles` says which setting a profile's tool list comes from (`toolSelectionSource`) and which facets, styles and own text its working style draws on (`skillSources`). A profile without a tool selection is described as the default profile's pool.
+- The next tools that each facet suggests in its answers are now all tools of the default pool.
+- `find_god_objects` without `minMembers` lists the classes that the large-class finding of `list_insights` reports under the active quality profile, and `minMembersFrom` names that profile, or says when the profile switches the finding off. Earlier versions used a fixed floor of 25. Pass `minMembers` for a fixed floor, as before.
+- The symbol guard that `aicb init` installs for Claude Code, Codex and OpenCode no longer blocks a text search for a symbol-like name inside a test project (a project that references the test SDK, sets `IsTestProject` or whose name ends in `Test` or `Tests`): there a name is mostly assertion text. The search runs with a note that points to the semantic tools for usage questions. A folder that holds production and test projects side by side is still guarded.
+- With `AICB_FOOTPRINT_DIR` set, a viewer that reads the footprint or timeline file on Windows while aicb appends to it no longer costs lines at once: aicb waits briefly for the reader before it gives up on a line. A viewer that holds the file longer can still cost lines; reading with shared write access avoids that. `server_info` never waits for such a write.
+
+### Desktop app and CLI
+
+- `aicb analyze` prints a `warning:` line on stderr when the run was incomplete: projects whose design-time build reported failures, load failures it could not attach to a project, projects that did not resolve their core references, and projects without restore output. Each warning names up to five projects and says how to repair it; where a snapshot was reused, it says to analyze again with `--force`. The exit code is unchanged.
+- `aicb call --help` and the `docs` manual say that every `aicb call` that names a solution runs in its own process and analyzes the solution again, and recommend `aicb mcp` for several questions.
+- Quality profiles: the built-in "Disabled (all producers off)" is now "Disabled (all producer switches off)", and its description says that it silences every code-analysis finding while the findings of your own LLM runs still show. Duplicating a quality profile now keeps its setting for unresolved XAML binding findings.
+- MCP Usage panel: the sentence about tools of the active profile without calls says "no recorded direct call" and, when some of them ran only inside a `batch`, says how many, because those do not count in "Pool covered". The "Pool covered" tooltip says the same.
+- The MCP profile editor lists the bundle "SAP Business One forms", and its preview of the server instructions no longer splits an emoji or another character made of two UTF-16 units across its boxes.
+- The reasoning panel reads a model's code-change answer whose code fence has a space before the language. Saving or deleting a layer profile no longer fails when a window that listens for profile changes throws.
+
 ## 0.5.600.1 (2026-12-04) - A structure model for CodeCivitas, one shared MCP server for all your agents, code notes for code that is unused on purpose, and questions about a single overload
 
 **Who is affected.** Everyone on the MCP server: reconnect your client once, because the descriptions of 34 of the 54 default tools or of their parameters changed: `analyze_solution`, `apply_solution_config`, `assert_absence`, `batch`, `call_graph`, `calls_external`, `coverage_gaps`, `describe_api_surface`, `detect_circular_dependencies`, `evaluate_change_set`, `explain_symbol`, `find_by_attribute`, `find_by_event_subscription`, `find_by_side_effects`, `find_dead_code`, `find_implementations`, `find_overrides`, `find_resource_usages`, `find_symbol`, `find_tests_for`, `find_unresolved_bindings`, `find_usages`, `get_diagnostics`, `impact_of_change`, `install_agent_hooks`, `instantiation_sites`, `measure`, `refresh_session`, `resolve_injection`, `review_context`, `server_info`, `symbol_metrics`, `symbol_signature` and `usage_report`. Several tools outside the default pool changed as well. No tool was removed or renamed, and no parameter was removed or renamed.
