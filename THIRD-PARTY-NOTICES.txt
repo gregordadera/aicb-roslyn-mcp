@@ -411,14 +411,14 @@ COMPONENTS
       In         CLI/MCP + GUI
       NOTICE     NOTICE  - reproduced below
 
-  ModelContextProtocol 2.4.0
+  ModelContextProtocol 2.4.1
       Licence    Apache-2.0
       Copyright  © Model Context Protocol a Series of LF Projects, LLC.
       Authors    ModelContextProtocol
       Project    https://csharp.sdk.modelcontextprotocol.io/
       In         CLI/MCP
 
-  ModelContextProtocol.Core 2.4.0
+  ModelContextProtocol.Core 2.4.1
       Licence    Apache-2.0
       Copyright  © Model Context Protocol a Series of LF Projects, LLC.
       Authors    ModelContextProtocol
@@ -527,8 +527,8 @@ LICENCE TEXTS
 Apache-2.0  -  applies to 6 components:
 ------------------------------------------------------------------------------
 
-  ModelContextProtocol 2.4.0
-  ModelContextProtocol.Core 2.4.0
+  ModelContextProtocol 2.4.1
+  ModelContextProtocol.Core 2.4.1
   SQLitePCLRaw.bundle_e_sqlite3 3.0.5
   SQLitePCLRaw.config.e_sqlite3 3.0.5
   SQLitePCLRaw.core 3.0.5

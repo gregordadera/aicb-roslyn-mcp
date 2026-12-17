@@ -127,7 +127,11 @@ and runs the project's *own* MSBuild logic - its `.csproj`, `Directory.Build.pro
 / `.targets`, SDK and NuGet-restored imports, and any custom targets or inline
 tasks (`UsingTask` / `Exec`). Building the compilation then runs the source
 generators the projects reference (see above). A deliberately malicious project
-could therefore run code at solution-open time.
+could therefore run code at solution-open time. An honest one can still cost you
+network traffic and disk space: a target that downloads a package or tool runs
+during the design-time build too, once per project that imports it (one observed
+case fetched about 10 MB per project into its `obj` folder), and no `aicb` answer
+reports that the load reached the network.
 
 This is **not specific to `aicb`.** It is inherent to every MSBuild-based tool - 
 Visual Studio, the C# Dev Kit / C# language server, OmniSharp, and other
