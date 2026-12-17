@@ -179,6 +179,8 @@ The workflow is deliberately manual: copy the snippet, paste it into the named s
 4. **Built-ins in the file are always skipped.**
 5. The status line reads `Imported: {a} new, {b} replaced, {c} skipped.` - extended by `({n} error(s) - see log)` when individual entries could not be imported.
 
+A JSON `null` on a property that must have a value (a hand-edited or older file) reads as if the property were absent, so the entry keeps its default instead of failing when it is saved or opened in the editor; an entry whose `id` is `null` is still refused. The same holds for a constellation import.
+
 ### Which pages have an active or default entry
 
 Fifteen pages share the master/detail pattern. All of them offer `Add`, `Duplicate`, `Delete`, `Save`, `Reload`, `Import...` and `Export...`, and all of them support overriding built-ins and exporting a built-in snippet. The difference is the active/default concept:
@@ -591,7 +593,7 @@ The stage itself is **not** configured here. It is chosen per file node in the s
 
 What the stages do, per pipeline:
 
-- **XAML structural** (`.xaml`): `Compact` - root tag plus a one-line summary (for example `<UserControl> <!-- 3 children, 2 attributes -->`); `Normal` - root plus a flat list of direct child tags (no attributes, no nesting); `Detailed` - the full nested structure with all elements and attributes, inter-tag whitespace dropped; `Source` - the raw file content.
+- **XAML structural** (`.xaml`): `Compact` - root tag plus a one-line summary (for example `<UserControl> <!-- 3 children, 2 attributes -->`); `Normal` - root plus a flat list of direct child tags (no attributes, no nesting); `Detailed` - the full nested structure with all elements and attributes, comments dropped, re-indented; `Source` - the raw file content.
 - **XML textual** (`.csproj`, `.xml`, `.config`, `.resx`, `.props`, `.targets`): `Compact` - drops comments, empty groups and non-package item groups; keeps the project root, `TargetFramework` and package references (plain XML gets the comment/whitespace strip); `Normal` - strips XML comments, drops empty groups, collapses inter-tag whitespace and blank lines; `Detailed` - keeps comments and empty groups and only trims inter-tag whitespace and blank lines; `Source` - raw, uncompressed.
 - **SAP B1 form census** (`.b1f`): `Compact` - the form header, its form class and one line per item (UID, type, caption and tab); `Normal` - adds the data sources and, under each item, its data binding, the field the code assigns it to and the event handlers wired to it; `Detailed` - adds parent, `LinkTo`, hidden / disabled, ChooseFromList, valid values and every code site that reaches the item; `Source` - the raw B1 Studio XML, uncompressed. Every level below `Source` ends with the accesses that do not fit the form. A form is written only when its form class is part of the document.
 - **Plain text** (`.json`, `.yml`, `.yaml`, `.md`, `.txt`, `.editorconfig`): `Compact` - the `Normal` result, then capped at 60 lines with a visible truncation marker (the only stage that drops content - from the tail); `Normal` - trailing whitespace trimmed and runs of blank lines collapsed to one; `Detailed` - trailing whitespace trimmed per line, structure and blank lines kept; `Source` - raw, uncompressed.

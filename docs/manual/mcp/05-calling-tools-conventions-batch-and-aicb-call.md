@@ -166,7 +166,7 @@ aicb call <tool> [--sln <path>] [--arg name=value]... [--db-path <path>] [--batc
 | `<tool>` | The MCP tool name to invoke, for example `find_usages`, `find_production_dead`, `server_info`. |
 | `--sln <path>` | Absolute `.sln` path, bound to the tool's `sessionId` or `solutionPath` argument. Self-initializes and analyzes it once. Omit it for a tool that needs no session, such as `server_info`. |
 | `--arg name=value` | A tool argument. Repeat the option for each argument, for example `--arg symbol=OrderService --arg includeTests=true`. |
-| `--db-path <path>` | Optional config DB, the same one the GUI uses. DB-defaulting tools and self-init then apply its per-solution configuration. Without it the tool runs DB-free. |
+| `--db-path <path>` | Optional config DB, the same one the GUI uses. DB-defaulting tools and self-init then apply its per-solution configuration, and templates render as on the server: `prepare_task` answers `render: template`, and `get_context`, `pack_for_task` and `explain_symbol` read the active profile's token budget. Without it the tool runs DB-free. |
 | `--batch-budget <tokens>` | For `call batch` only: the total token budget its answers share. The default is 9000, the MCP default. stdout has no inline limit, so a script may raise it to get large answers whole. |
 
 Examples:
@@ -251,7 +251,7 @@ Most tools are session-bound: their first parameter is `sessionId`, and it accep
 Almost every fact query takes `scope`, default `"solution"`, or a **namespace prefix** such as `"MyApp.Core"` to narrow it. A scope can also be a **type's full name**: `"MyApp.Orders.Reader"` selects that type and its nested types (never `MyApp.Orders.ReaderX`), and a type in the global namespace, such as `Program`, can be named too. Two exceptions:
 
 - `find_resource_usages` and `find_binding_usages` take a **path substring** of the markup files instead.
-- `get_diagnostics` treats `scope` explicitly as a **post-filter, not a narrowing of the work**: all projects are compiled either way, so `scope` saves response tokens, not time.
+- `get_diagnostics` treats `scope` explicitly as a **post-filter, not a narrowing of the work**: it is a file-path substring (`/` and `\` alike, case ignored), all projects are compiled either way, so `scope` saves response tokens, not time.
 
 ### `includeTests`
 

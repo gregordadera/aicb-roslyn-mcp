@@ -113,9 +113,10 @@ DistinctDependencies: 3
 | `Projects` | Number of projects in the document. |
 | `Files` | Number of source files. |
 | `Types` | Total number of types. |
-| `Classes` | Types that are neither interfaces nor enums. |
+| `Classes` | Types that are neither interfaces, enums nor delegates. |
 | `Interfaces` | Number of interface types. |
 | `Enums` | Number of enum types. |
+| `Delegates` | Number of delegate types. The line appears only when the solution declares a delegate. |
 | `Methods` | Number of methods. |
 | `Properties` | Number of properties. |
 | `Constructors` | Number of constructors. |
@@ -257,10 +258,10 @@ Methods: 4
 - A `.xaml` file is written only when it is tied to the included code slice - either its code-behind type is part of the document, or an included type references or binds it. A `.xaml` file that declares a DTD is included as plain text; its DTD is not processed.
 - A SAP Business One form (`.b1f`) is written when its form class is part of the document. It is written from the analysis rather than as XML: the form header and class and one line per item (UID, type, caption and tab), with more detail at each higher level (data binding, the field the code assigns, the handlers) and, at every level, the accesses that do not fit the form at the end, and the raw B1 Studio XML at the `Source` level. Its default level is `Normal`.
 
-Each file becomes a `FILE` block whose attributes name the relative path, the file type and both sizes, followed by the file content:
+Each file becomes a `FILE` block whose attributes name the relative path, the file type, both sizes and the number of lines of its content (`body_lines`), followed by the file content:
 
 ```
-<FILE path="Sample.UI/MainWindow.xaml" type="xaml" original_bytes="180" compressed_bytes="90">
+<FILE path="Sample.UI/MainWindow.xaml" type="xaml" original_bytes="180" compressed_bytes="90" body_lines="4">
 ... content ...
 </FILE>
 ```
@@ -306,7 +307,9 @@ If a file's code is part of the selection, a `FILE_CODE` block with the complete
 
 ## 5.10 The type blocks
 
-A type becomes one `CLASS`, `INTERFACE` or `ENUM` block. The type kind decides which sub-blocks are possible; every sub-block that has no content is omitted.
+A type becomes one `CLASS`, `INTERFACE` or `ENUM` block. The type kind decides which sub-blocks are possible; every sub-block that has no content is omitted. A delegate is written as a `CLASS` block with `Kind: delegate` in `TYPE_INFO` and a `Signature:` line in `STRUCTURE` (its declaration, without the `sealed` modifier and the base type the compiler adds); an MD profile gives it the detail levels of its Interface slot.
+
+In a multi-targeted project each type is written once, under the newest build that declares it. Its block then carries a `TargetFrameworks:` line naming the builds that declare it and, where they declare it differently, a `<FRAMEWORK_DIFFERENCES>` block that names the build shown and every member or declaration line not every build declares alike, with its builds. The project block names its frameworks the same way.
 
 | Sub-block | CLASS | INTERFACE | ENUM | Content |
 |---|---|---|---|---|
@@ -594,7 +597,7 @@ In the MCP render path the effective budget is resolved from the first of these 
 explicit call parameter  >  MCP profile  >  context template  >  global pipeline profile
 ```
 
-The MCP `budget` parameter of the slice tools (`get_context`, `explain_symbol`, `pack_for_task`, `prepare_task`) is the explicit tier and is raised to 8 000 when lower. When no budget is set at all, the slice tools still render against a ceiling (the active MCP profile's budget, otherwise about 10 000 tokens), so a slice stays bounded.
+The MCP `budget` parameter of the slice tools (`get_context`, `explain_symbol`, `pack_for_task`, `prepare_task`) is the explicit tier and is raised to 8 000 when lower. On `prepare_task` it is a ceiling, as the default is: the template render tolerates no overshoot unless the active MCP profile sets an overshoot percent. When no budget is set at all, the slice tools still render against a ceiling (the active MCP profile's budget, otherwise about 10 000 tokens), so a slice stays bounded.
 
 Note: a token budget set on a context template takes effect only in the MCP render path. The GUI and CLI renders ignore it, so that stored snapshots stay reproducible.
 

@@ -67,7 +67,7 @@ An analysis produces a tree. Each level narrows the one above it:
 Solution
 └─ Project          (one instance per target framework)
    └─ File          (name, path, namespace)
-      └─ Type       (class, struct, interface, record, enum)
+      └─ Type       (class, struct, interface, record, enum, delegate)
          ├─ Method
          ├─ Property
          ├─ Field
@@ -247,7 +247,9 @@ Users that share a name - two types called `Startup` in different projects, for 
 
 A question can name exactly what it means. A parameter list (`Order.Save(int, string)`) selects one overload in `find_usages`, `impact_of_change`, `find_tests_for` and `review_context`; parameter names, `ref`/`out`/`in`/`params` and tuple element names are ignored. A bare member name that several types declare is answered with those types (`namesakes`) and a qualified form to ask instead, and a qualified type name whose simple name another type shares is answered for the named type alone, with a note. Names that differ only in letter case (`Make` and `make`) keep their own users, callers, dependencies and coupling. `find_usages` says for each property and field user whether it reads, writes or both (`access`), and marks a user whose build could not bind the name (`unresolvedReference`) instead of presenting it as certain; an outside type that merely shares a name with yours does not credit your type. `impact_of_change` counts the types whose documentation comments name a method as its direct users, because removing the method breaks those references.
 
-User-defined operators and conversions have a fan-in of their own: `a == b`, a cast and an implicit conversion are uses of the declared operator. The fan-in tools take an operator by its metadata name, such as `op_Equality` or the qualified `Money.op_Implicit`.
+User-defined operators and conversions have a fan-in of their own: `a == b`, a cast and an implicit conversion are uses of the declared operator. The fan-in tools take an operator by its metadata name, such as `op_Equality` or the qualified `Money.op_Implicit`. An operator is also used where the code does not write it: the `operator true` and `false` behind a user-defined `&&` and `||`, the element operators of a tuple comparison, and the conversions applied by `foreach`, a spread, a compound assignment and `??`.
+
+A property or event is credited with the users of the interface member it implements and the base member it overrides (`viaContract`), and a call the compiler binds to an override higher up a chain counts for the overrides below it. For a positional record, `new R(1, 2)`, a target-typed `new(1, 2)`, `this(...)`, `base(...)` and a derived record's base call count as writers of the property each argument sets; positional patterns, deconstructions and `Deconstruct(out ...)` count as its readers.
 
 Indexers and extension members are uses too. Reading or writing an indexer of your own type counts as calling its getter or setter, and `find_usages` on a `Count` or `Length` property lists code that reads it implicitly through `x[^1]`, a range or a list pattern. `find_usages` on a static class that declares C# 14 `extension` blocks lists the types that call those extension members, and files the callers that reach them through a receiver under `viaExtensionMember` in `textualBindingKinds`. Properties and indexers declared in an extension block are found too, with their receiver and readers, and a call through the method the compiler emits for an extension member counts as a use of it (`implementationMethodOnly`).
 

@@ -250,7 +250,7 @@ Availability: in the default tool set; usable as a sub-query of `batch`.
 | `sessionId` | string | yes | - | The session id returned by `analyze_solution`. |
 | `goal` | string | yes | - | The task description; name the relevant types and methods in it. |
 | `facet` | string | no | `null` | The task axis (same values as `pack_for_task`). On a server with a config DB - a plain `aicb mcp` resolves the standard one; `--db-path` names another - the facet's template shapes the render (`render: template`, the default); only a server without a config DB renders `lean`. A work-style trailer is always appended. |
-| `budget` | integer | no | `null` | Token budget (floor 8000). Applies to both render paths. The goal-named seeds are always kept; the bundled covering tests and siblings are budget-bound and are dropped under a tight budget, with a leading comment naming the drops. Precedence: this parameter, then the MCP profile, then the template, then the global default. Omitted, the bundle renders against a ceiling: the profile's token budget, else about 10000 tokens. |
+| `budget` | integer | no | `null` | Token budget (floor 8000). Applies to both render paths. The goal-named seeds are always kept; the bundled covering tests and siblings are budget-bound and are dropped under a tight budget, with a leading comment naming the drops. Precedence: this parameter, then the MCP profile, then the template, then the global default. An explicit value is a ceiling, as the default is: the template render tolerates no overshoot over it unless the active MCP profile sets an overshoot percentage. Omitted, the bundle renders against a ceiling: the profile's token budget, else about 10000 tokens. |
 | `includeTests` | boolean | no | `true` | Include the test methods that cover the seeded symbols. |
 | `includeSiblings` | boolean | no | `true` | Include one or two naming or file-convention siblings of the seeded types. |
 | `includeQualityMetrics` | boolean | no | `false` | Emit the `<QUALITY_HOTSPOTS>` section and `complexity=""`/`ce=""` attributes. Applies to the lean render path only; on a default server, which renders the template path, it has no effect. |
@@ -264,7 +264,7 @@ Availability: in the default tool set; usable as a sub-query of `batch`.
 
 `seeds` names the seeded symbols; a member bound to one type reads `Type.Member`. When the seed cap cut matching declarations, the segment ends in `(+N more matching declarations, capped at 24 - name one in the goal to seed it)`. The goal-naming rules of `pack_for_task` apply here too, including the seeds an interface-qualified member hands on to its implementations, and the covering tests follow the seed: a `Type.Member` seed bundles the tests of that type's member only.
 
-Each bundled test carries its evidence tier, the `matchReason` that `find_tests_for` prints (`invokes`, `invokes-via`, `command`, `command-via`, `accesses`, `accesses-via`, `constructs`, `constructs-via`, `dispatch`, `dispatch-via`, `literal` or `name`; see its tier table), and the list is ordered strongest tier first, then by name. When no row in the list is strong evidence, the manifest says so (`none invokes or constructs the symbol`), and words a `literal` row apart from a name match: it writes a constant's text, which a change of the value fails, but shows no code that uses it ran. At most 40 covering tests are bundled per bundle; a cap is disclosed as `(+N more, capped)`, and when some of the tests found reach a seed only through an interface or abstract member it implements, the note adds how many of all found do: `(+N more, capped; X of Y reach a seed only through an interface or abstract member it implements)`. An axis that found nothing reads `(none)`. The `render` segment reads `template` on a server with a config DB, the default, and `lean` without one.
+Each bundled test carries its evidence tier, the `matchReason` that `find_tests_for` prints (`invokes`, `invokes-via`, `command`, `command-via`, `accesses`, `accesses-via`, `constructs`, `constructs-via`, `dispatch`, `dispatch-via`, `literal` or `name`; see its tier table), and the list is ordered strongest tier first, then by name. When no row in the list is strong evidence, the manifest says so (`none invokes or constructs the symbol`), and words a `literal` row apart from a name match: it writes a constant's text, which a change of the value fails, but shows no code that uses it ran. At most 40 covering tests are bundled per bundle; a cap is disclosed as `(+N more, capped)`, and when some of the tests found reach a seed only through an interface or abstract member it implements, the note adds how many of all found do: `(+N more, capped; X of Y reach a seed only through an interface or abstract member it implements)`. An axis that found nothing reads `(none)`. The `render` segment reads `template` on a server with a config DB, the default, and `lean` where no template renders; where the cause is known (no config DB, an unreadable one) it follows in parentheses.
 
 When the template the render runs through sets `Expansion around the MCP start point`, the manifest adds `| seed expansion: <Name> (<id>)`; a strategy id that does not resolve adds `| seed expansion: '<id>' not found, the default ran`, and one that cannot be read `| seed expansion: '<id>' could not be read, the default ran`. Without the setting, both render paths grow the neighborhood around the seeds the same way. A running server reads a template change only after a restart.
 
@@ -294,6 +294,8 @@ Note: a `format` value that is neither `tag` nor `yaml` counts as omitted - the 
 Note: on a profile-aware server (a plain `aicb mcp`, which resolves the standard config DB, or one started with `--db-path`), the active MCP profile drives the render - the chosen facet's template (detail presets, graphs, line numbers, quality metrics) is used. Without a profile, the full default render is used.
 
 Note: the work-style trailer is appended to the response only; it is never written into the `outputPath` file.
+
+Note: a type of a multi-targeted project is written once, under the newest build that declares it, with a `TargetFrameworks:` line and a `<FRAMEWORK_DIFFERENCES>` block for the members not every build declares alike; the project block names its frameworks. A `delegate` declaration is written as its own block with `Kind: delegate` and a `Signature:` line (the declaration as `symbol_signature` shows it), without the base type the compiler adds; `META` counts delegates in a `Delegates` line, and `Classes` does not count them. In `format: tag`, every `<FILE>` entry of `AUXILIARY_FILES` and `BUILD_AND_UI_FILES` carries `body_lines="N"`, the number of lines of its body; the YAML notation carries an auxiliary file (`.props`, `.targets`, `global.json`, a README) as its exact text.
 
 **Response.** The Markdown, or the short confirmation when `outputPath` is set.
 
@@ -338,14 +340,14 @@ Availability: in the default tool set; not usable as a sub-query of `batch` (it 
 | `semantics` | Domain, responsibility and context an author stated in an `<ai>` tag; a domain also from the domain map of the `.aicb.json` (see `apply_solution_config`). |
 | `cycles` | Dependency cycles between types and between projects. |
 | `returnsSemantic` | A method's kind: command, query, predicate and so on (implies `members`). |
-| `attributes` | Attributes with arguments per type and member. |
+| `attributes` | Attributes with arguments per type and member; the argument text is the tokens as written, comments left out, one space between tokens. |
 | `refactorPriority` | Complex methods no test calls directly, riskiest first, at most `refactorLimit` (implies `members`). |
 | `diagnostics` | Compiler diagnostics per file and type. This compiles every project in memory, which takes as long as a full compile. |
 | `effects`, `effectsVia` | Side effects per member and type, own apart from inherited through calls; `effectsVia` adds, per inherited effect, the member it calls that brings it (implies `effects`, which implies `members`). |
 | `lifecycle` | Per type who creates, injects, provides and references it, capped (implies `members`). |
 | `injection` | Dependency-injection registrations with lifetime and site, and the implementations bound to each `inject` edge. |
 | `insights` | The quality findings per type and member, triaged ones kept and marked (implies `members`). |
-| `routes` | HTTP routes of controllers and minimal APIs with their authorization (implies `members`). |
+| `routes` | HTTP routes of controllers and minimal APIs with their authorization (implies `members`). Route and HTTP method attributes your solution declares itself are evaluated (not on a session restored from a snapshot, and not from referenced assemblies; the export says so), routes are read from base classes with the nearest winning, and routes in test projects are not listed; `prefixKnown: false` marks a prefix the export could not read. Authorization reads `[Authorize]` and `[AllowAnonymous]` along base classes and overridden methods (`basesRead: false` where a base not read could change it). |
 | `layerRules` | The namespace rules the layers were judged by, and per type the rule that gave its layer. |
 
 Without a part the file stays as it was: a part you do not ask for adds nothing.
@@ -385,6 +387,7 @@ Without a part the file stays as it was: a part you do not ask for adds nothing.
 | `changedTypes[].changedMethodSignatures` | One entry per method whose signature changed, with `methodName`, `leftSignature`, `rightSignature` and the flags `returnTypeChanged`, `parametersChanged`, `accessibilityChanged`, `staticChanged`. |
 | `totalChangeCount` | Sum of the three lists. |
 | `isIdentical` | `true` when all three lists are empty. |
+| `note` | Leads the answer when the two sides are one state - the same session twice, or two analyses of one solution with the same files and an empty diff: an empty diff there says nothing about a change. |
 
 Note: types are matched by fully qualified identity, so two same-named types in different namespaces are distinguished, not conflated. A removed type whose simple name is ambiguous solution-wide is rendered by its full name. The diff is syntactic - it compares types, methods and signatures, not method bodies.
 
@@ -431,6 +434,9 @@ The findings delta honors the after session's explicit layer profile and its res
 | `changedSymbolReviews` | The blast-radius reviews, capped at 50 changed symbols; the envelope carries the true total and `truncated`. Each review has the fields of `review_context`. |
 | `introducedFindings` | The gate verdict: `result`, `reason`, `policy` and `introduced`. |
 | `regressionLog` | Present only when `recordRegressions: true` was passed: `recorded`, `alreadyOpen`, `skippedReason`. |
+| `note` | Leads the answer when the two sides are one state, as in `semantic_diff`. |
+
+The rows of `changedSymbolReviews` carry the disclosures of `review_context`: production implementers only (`testImplementationsFiltered`), `namesakes`, and the incomplete-run warning once, in the first row's `note`.
 
 Availability: not in the default tool set; expose it with the `Full Select` profile or `AICB_MCP_TOOLS`. Not usable as a sub-query of `batch` (it needs two sessions).
 
@@ -455,7 +461,9 @@ Availability: not in the default tool set; expose it with the `Full Select` prof
 | `directUsages` | Number of direct users or callers - the `directCount` of `impact_of_change`, one per declaration. |
 | `transitiveImpact` | Number of dependents through chains - the `transitiveCount` of `impact_of_change`, one per declaration. |
 | `risk` | `none`, `low`, `medium` or `high`, graded as `impact_of_change` grades it - test callers count toward the usage numbers but not toward the risk. |
-| `implementations` | The types implementing the symbol, when it is an interface - for a generic interface also those that get it through a base class or another interface. Test doubles are listed too; `find_implementations` filters them by default. |
+| `implementations` | The production types implementing the symbol, when it is an interface - for a generic interface also those that get it through a base class or another interface - as `find_implementations` lists them by default. |
+| `testImplementationsFiltered` | How many test-project implementers (test doubles) `implementations` left out. Omitted at 0. |
+| `namesakes` | Present when the name stands for several declarations: the counts are their union, and this names them, as `find_usages` does. |
 | `invokesTotal` | How many of the covering tests are strong matches. |
 | `dispatchTotal` | How many reach the symbol through an interface or abstract member. Omitted at 0. |
 | `literalTotal` | How many only write a constant's text in a string literal (the `literal` tier of `find_tests_for`). Omitted at 0. |
@@ -466,7 +474,7 @@ Note: `coveringTests` is the `find_tests_for` list under the same contract - str
 
 Note: the list is capped at 50 per symbol and keeps the 50 strongest rows: name guesses go first, strong rows too once there are more than 50. `invokesTotal`, `dispatchTotal` and `literalTotal` count the whole list and can exceed the rows shown; `coveringTestsTotal` minus the three is the number of name guesses. `find_tests_for` stops at the same 50, so narrow the symbol rather than re-query.
 
-Note: when the risk stands only on the implementing types - no production code calls the interface or abstract member - the row's `note` says so with the same sentence `impact_of_change` puts in `riskBasis.note`. For a bare name several types share, the counts are their union and no note says so; `find_usages` names the namesakes. For a qualified method, `directUsages` and `transitiveImpact` include callers credited through the interface or abstract members it implements.
+Note: when the risk stands only on the implementing types - no production code calls the interface or abstract member - the row's `note` says so with the same sentence `impact_of_change` puts in `riskBasis.note`. For a bare name several declarations share, the counts and lists are their union, and the row's `namesakes` says so. On an incomplete run, or one without restore output, the first row's `note` opens with the run's alarm, and every other row's `note` refers to it. For a qualified method, `directUsages` and `transitiveImpact` include callers credited through the interface or abstract members it implements.
 
 Note: the response is ordered by symbol name, not by the order you passed the symbols. Index it by `symbol`, never by request position.
 
@@ -595,7 +603,7 @@ Note: insights that depend on facts computed live during analysis (for example t
 
 Note: in a SAP Business One add-on, the `design-sap-b1-form-item-mismatch` insight (warning) lists the `GetItem` / `GetSpecificItem` accesses that do not fit their form - a UID the form does not declare, or a cast to an interface the item's type does not have. `find_sap_form_items` shows each access with its form.
 
-Note: the unused-type finding applies the type exemptions of `find_dead_code`, so a MEF part is not reported, and it judges static classes as `find_dead_code` does. The unused-code findings decide without code notes and then keep noted code apart, as `find_dead_code` does with `kept` (see "Code notes" there); the private dead-method finding names the types whose documentation comments name a method. The side-effect-concentration and security-sensitive-call findings judge methods only; the top-level-statement units that `calls_external` and `find_by_side_effects` list are not part of them.
+Note: the unused-type finding applies the type exemptions of `find_dead_code`, so a MEF part is not reported, and it judges static classes as `find_dead_code` does. The unused-code findings decide without code notes and then keep noted code apart, as `find_dead_code` does with `kept` (see "Code notes" there); the private dead-method finding names the types whose documentation comments name a method, and marks a method a reflection lookup can reach as `find_dead_code` marks it `namedByDynamicCall`. The unused-type finding (`design-unused-type`) marks a public type of a library project as `publicApi` and says that its zero users cover this solution only, and lists a dead older build of a multi-targeted type. The security-sensitive-call finding matches an extension method call under its declaring class as well as its receiver type, as `calls_external` does. The anti-pattern findings do not flag an `async void` method that a XAML view wires to an event, as `find_by_concurrency_risk` does not. The side-effect-concentration and security-sensitive-call findings judge methods only; the top-level-statement units that `calls_external` and `find_by_side_effects` list are not part of them.
 
 Note: on a server without a config DB, and with no `dbPath`, the built-in default quality profile sets the thresholds and toggles. The answer then carries a `configDbNote` that says so, as a text block of its own after the array (with `files`, a member of the object); a staleness disclosure travels the same way after an array. With `aicb call`, a note that would follow the array goes to stderr, so stdout stays one JSON document.
 

@@ -65,6 +65,8 @@ Every environment variable the MCP server reads, with its default:
 | `AICB_MCP_DEBOUNCE_MS` | `15000` | Quiet window of the file watcher, in milliseconds |
 | `AICB_MCP_STALENESS_WINDOW_MS` | `5000` | Throttle window of the staleness check, in milliseconds |
 | `AICB_MCP_LOAD_WAIT_MS` | `45000` | How long a tool call waits at the load gate before it is told what is currently loading, in milliseconds |
+| `AICB_MEMORY_TRIM` | the active profile's memory trim (built-in profiles: on) | `0`, `off` or `false` switches off returning reserved memory after a quiet period; `1`, `on` or `true` switches it on over a profile that turned it off; any other value is ignored (see "The `Session` tab") |
+| `AICB_MEMORY_TRIM_QUIET_MS` | the active profile's delay (built-in profiles: `120000`) | How long no tool call, load or refresh may run before the server returns the memory a burst of calls reserved, in milliseconds; an unparsable, zero or negative value keeps the profile's or the default delay. It does not switch on a trim the profile turned off |
 | `AICB_MCP_MAX_RESPONSE_BYTES` | `16000000` | The size ceiling of one tool answer as JSON, in bytes. An answer above it is refused with a message that names the remedy. Thousands separators are accepted; zero, negative or unparsable values fall back to the default |
 | `AICB_MCP_ERROR_TEXT` | on | `off` records only the exception **type**, no message (see "Privacy and what leaves your machine") |
 | `AICB_DESIGN_TIME_BUILD_CACHE` | on at `%LOCALAPPDATA%\AIContextBuilder\design-time-build-cache` | `0`, `off` or `false` disables the persisted design-time-build cache; an absolute path relocates it |
@@ -141,7 +143,7 @@ The design-time build platform is the one exception, because it is a property of
 | Setting | Stored in | When the MCP server reads it |
 |---|---|---|
 | Per-solution configuration (layer, exclusions, test detection) | config DB and the git-tracked `.aicb.json` sidecar | at analysis time, according to the per-axis matrix above; the sidecar fallback needs no `dbPath` on any of the three axes |
-| Active MCP profile (tools, instructions, token budget) | config DB | once at server start: tool list, callability, tool description mode, instructions and auto-refresh mode |
+| Active MCP profile (tools, instructions, token budget) | config DB | once at server start: tool list, callability, tool description mode, instructions, auto-refresh mode and memory trim |
 | `Record MCP tool usage` (Settings, section `MCP Server`; on by default) | config DB | at server start (and at every `aicb call`); a change after the start is reported as SETTINGS DRIFT |
 | `Keep agent skill files in sync` (Settings, section `MCP Server`; on by default) | config DB | when the server's automatic skill sync and the Claude Code session-start hook run |
 | Session cache (TTL, max sessions, sweep) | `aicb.mcp.json` / `AICB_MCP_SESSION` only - there is no editor in the desktop application | at server start |
@@ -179,7 +181,7 @@ SKILL: <state> (<project root>).
 
 ### CONFIG DRIFT
 
-The probe compares a fingerprint of what the server hands your harness - the composed instruction suffix, the effective tool-set spec, the tool description mode, and the session auto-refresh mode - as captured at server start against a fresh read of the active profile. A change that does not alter what the harness receives (a profile name, or switching to a profile that composes an identical configuration) does not fire.
+The probe compares a fingerprint of what the server hands your harness - the composed instruction suffix, the effective tool-set spec, the tool description mode, the session auto-refresh mode and the memory trim setting - as captured at server start against a fresh read of the active profile. A change that does not alter what the harness receives (a profile name, or switching to a profile that composes an identical configuration) does not fire.
 
 When it fires, the message is:
 

@@ -63,7 +63,7 @@ A snapshot is a persisted copy of the analyzed model of a solution inside an aic
 - At least one earlier `save_session` for the same solution is required; otherwise the call is rejected with a message telling you to call `save_session` first. A `snapshotsBack` outside the saved history is rejected with the number of available snapshots.
 - The filter disclosure is the important property. When a filter empties a diff that did have changes, `note` says so and names the axis that missed, because `isIdentical: true` then describes the filtered view and not the solution. A changed type whose method lists the `methodName` filter emptied is dropped from the answer, so an empty view is never evidence that the method is unchanged.
 - On a diff that was already empty the filter owes no note: "your filter matched nothing" and "nothing changed" are the same state there, so a mistyped and a real name answer identically. Check the spelling with `find_symbol` rather than reading that agreement as confirmation.
-- A snapshot saved from the same source state as the session (the file-set hash is unchanged) and an empty diff get a note: the diff most likely compares that state with itself, so `isIdentical: true` is not evidence that a change kept the solution's shape. Save the snapshot before the change, edit, call `refresh_session`, then compare. When the snapshot with that hash was saved by another analyzer build, the note says so whether or not the diff is empty: a difference can come from the analyzer instead of the source.
+- A snapshot saved from the same source state as the session (the file-set hash is unchanged) and an empty diff get a note: the diff most likely compares that state with itself, so `isIdentical: true` is not evidence that a change kept the solution's shape. Save the snapshot before the change, edit, call `refresh_session`, then compare. Whenever the baseline snapshot was saved by another aicb build, the note says so - whether or not the diff is empty, and also after the source changed: a difference can come from the analyzer instead of the source. A baseline saved by 0.5.610.1, for example, can show a file-local (`file class`) type as a removed internal type.
 
 ### `diff_public_contract`
 
@@ -92,6 +92,7 @@ A snapshot is a persisted copy of the analyzed model of a solution inside an aic
 - Both sides are projected through the same public-surface view, so the comparison is like for like.
 - The comparison is name- and signature-based; method bodies are not diffed. A change of a parameter *type* appears as a removal plus an addition.
 - At least one earlier `save_session` is required; a missing baseline is rejected with a message telling you to save one first.
+- A leading `note` appears when the two sides are one state (a snapshot of the session's own source state and an empty diff, which then says nothing about a change), and whenever the baseline was saved by another aicb build, as in `compare_with_previous`.
 
 ## 10.2 Solution configuration (layers, exclusions, test detection)
 
@@ -111,6 +112,7 @@ Three per-solution settings decide how aicb reads your code: the **layer profile
 **Response.**
 - `solutionId`, `solutionName`.
 - One slot per axis - `layerProfile`, `exclusionList`, `testProfile` - each with `initialized`, `initializedAt`, `activeId`, `activeName` and `source`. The test slot additionally carries `isCustom`.
+- `designTimeBuildPlatform` (`platform`, `source`, `note`) - only when the solution's `.aicb.json` names a platform for loading (see "Design-time build platform" under `get_diagnostics`); omitted otherwise.
 
 **Notes and limits.**
 - Although the tool is observational, resolving an unknown solution ensures its row in the configuration database and can insert that row with the auto-initialization flags enabled.
@@ -256,7 +258,7 @@ The four memory tools persist an analyzed codebase in an aicb database and bring
 | `dbPath` | string | yes | - | Absolute path to the aicb memory database to persist into. There is no server default; the database is created and migrated if it does not exist. |
 | `layerProfile` | string? | no | `null` | Absolute path to a layer-mapping profile JSON. Omit for role-based heuristics. |
 
-**Response.** The session metadata: `sessionId`, `solutionPath`, `solutionName`, `projectCount`, `fileSetHash`, `layerProfile`, `lastAccessUtc`, `origin`, `lineNumbersAvailable` (and `analyzePreferredTfmOnly` when the sidecar asked for the preferred target framework only).
+**Response.** The session metadata: `sessionId`, `solutionPath`, `solutionName`, `projectCount`, `fileSetHash`, `layerProfile`, `lastAccessUtc`, `origin`, `lineNumbersAvailable` (and `analyzePreferredTfmOnly` when the sidecar asked for the preferred target framework only, and `failedDesignTimeBuilds` when the load reported a failed design-time build, as in `analyze_solution`).
 
 **Notes and limits.**
 - The persisted snapshot carries the same analysis scope as an `analyze_solution` run of the same solution: the namespace exclusions and the preferred-target-framework setting from the git-tracked `<SolutionName>.aicb.json` sidecar are applied.
@@ -295,6 +297,7 @@ The four memory tools persist an analyzed codebase in an aicb database and bring
 **Notes and limits.**
 - A recalled model has **no line numbers**, and line-number-dependent insights are degraded. Call `refresh_remembered` for a live re-analysis.
 - `stale` is `true` when the files changed since the snapshot, a project was added to or removed from the solution file since then, or the payload schema or the analyzer identity differs. A snapshot stored by an earlier version holds no project list; the answer then says that the project list was not compared. For a stale result, `reason` lists these possible causes in one fixed sentence; it does not identify which one occurred.
+- `stale` is also `true` when the analysis configuration configured for the solution now (exclusion list, layer or test profile, analysis scope) differs from the one the snapshot was analyzed under, even with every file unchanged; `reason` then says so and suggests `refresh_remembered`. A snapshot that holds no record of its configuration (written by the desktop app, an older aicb or a save of a recalled session) is served without that comparison, and `reason` says the configuration was not compared.
 - The recalled model is served **even when it is stale** - that is the point of instant cross-process context. Treat a stale answer as a hint and refresh before relying on it.
 - The `.cshtml` view census, the generated-code censuses and the top-level-statement facts travel with the snapshot, so the recalled session's answers carry the same notes as a live one. Where the snapshot was stored before such a fact was recorded, the affected answers say `VIEWS NOT KNOWN`, `GENERATED CODE NOT KNOWN`, `TOP-LEVEL CREATIONS NOT KNOWN` or `TOP-LEVEL EFFECTS NOT KNOWN` instead (see "Recall safety" under "Recurring conventions across the catalog"); `refresh_remembered` clears them.
 - The lookup is read-only: a solution that was never remembered is rejected with a message telling you to call `remember_codebase` first.

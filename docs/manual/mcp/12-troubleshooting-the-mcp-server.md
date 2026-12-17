@@ -92,10 +92,10 @@ MCP profiles require a config DB. Start the server with: aicb mcp --db-path <db>
 **Inside `batch` and `measure`.** Sub-queries follow the same active pool as direct calls. A sub-query whose tool is read-only but outside the profile is refused individually with a message that names the same remedy:
 
 ```
-'<tool>' IS read-only and dispatchable, but it is NOT in the active profile: <batch|measure> sub-queries follow the same active pool as tools/call, so a narrowed profile is narrowed here too (a direct call is refused by the same rule). Run list_mcp_profiles to see the profiles and their tools, then restart the server with 'aicb mcp --mcp-profile <id>' - or widen AICB_MCP_TOOLS - to expose it.
+'<tool>' IS read-only and dispatchable, but it is NOT in the active profile: <batch|measure> sub-queries follow the same active pool as tools/call, so a narrowed profile is narrowed here too (a direct call is refused by the same rule). Run list_mcp_profiles to see the profiles and their tools, then restart the server with 'aicb mcp --mcp-profile <id>' - or set AICB_MCP_TOOLS=profile,<ToolClass>, which adds its tool class - to expose it.
 ```
 
-As in the direct refusal, the `list_mcp_profiles` sentence appears only where the profile serves that tool, and the `batch` hint that suggests sizing an answer with `measure` first appears only where `measure` is served.
+`<ToolClass>` is the tool class that registers the tool, the spelling `AICB_MCP_TOOLS` takes (a tool name is not accepted there); `profile,<ToolClass>` keeps the active profile's tools and adds that class's. As in the direct refusal, the `list_mcp_profiles` sentence appears only where the profile serves that tool, and the `batch` hint that suggests sizing an answer with `measure` first appears only where `measure` is served.
 
 **Note.** A blocked call attempt is still recorded in the usage telemetry, so `usage_report` can show that an agent reached for a tool the profile did not expose.
 
@@ -207,8 +207,11 @@ THIS ANALYSIS RUN WAS INCOMPLETE: <n> of <m> scanned projects could not resolve 
 | Resource leaks | `find_by_resource_leak` | Both the leak list **and** the `disposableCreationsChecked` denominator are short. A zero here is unmeasured, not leak-free. |
 | XAML bindings | `find_unresolved_bindings` | The only axis whose loss runs in **both** directions: a count that is short, or bindings flagged that are fine. Never a clean bill and never a defect list. |
 | Event subscriptions | `find_by_event_subscription` | Matches and the `availableEvents` suggestion list are both short, so the discriminator itself is unreliable. |
+| Metrics | `solution_metrics` | Type, method and complexity counts stay complete, but `ceMax` and `caMax` can be too low, so a passing `ce-max` or `ca-max` gate is unmeasured. |
 
 At most 5 project names are spelled out; the rest is summarized as `and <k> more`.
+
+**A related note: projects without restore output.** A project that binds its core references but has no restore output counts as resolved, so it raises no alarm above - yet every package it references is missing from its compilation. A non-empty `find_usages`, `impact_of_change`, `find_production_dead` or `find_dead_code` (types) answer, and the answers of `find_by_resource_leak`, `find_by_side_effects`, `calls_external` and `find_by_code_traits`, then carry a note that opens `PROJECTS WITHOUT RESTORE OUTPUT:`, names those projects and says what they cost that answer and how to restore them. On the session, `analyze_solution` names them in `unrestoredRun`, and the projects whose design-time build failed, or whose COM references did not reach the compilation, in `failedDesignTimeBuilds`.
 
 **A different zero: nothing was scanned.** This is not a run alarm - the run may be fine, the scope was empty:
 
@@ -339,7 +342,7 @@ Two further lines can follow the drift signals. `SETTINGS DRIFT` says that **Rec
 `get_diagnostics` reports the compiler errors, warnings and info messages of the session's solution - the real Roslyn build output, in seconds instead of a full `dotnet build`. It is the tool to run after `refresh_session` when you want to know whether an edit broke the build.
 
 - **Call `refresh_session` first.** The diagnostics are compiled from the session's snapshot, not from the files on disk. Under the shipped `reactive` mode the tool is refreshed for you before it answers, so the explicit call is redundant rather than wrong - and it is the only spelling that is correct in every mode. An answer computed from a graph known to be behind the disk - including a restore since the load - leads with `verdict: 'stale'` and a `verdictReason` before any count.
-- **Parameters.** `sessionId`, `severityFloor` (`auto` (default), `error`, `warning`, `info`, `hidden`; `auto` lists only the errors when there are any, and `warningsNotListed` counts the warnings it left out - ask with `warning` to list them too), `scope` (`solution` by default, or a file-path substring), and `runSuppressors` (default `false`; runs the projects' DiagnosticSuppressors, as a real build does). An unknown `severityFloor` is rejected with the valid values. `scope` filters the result, not the work: every project is compiled either way.
+- **Parameters.** `sessionId`, `severityFloor` (`auto` (default), `error`, `warning`, `info`, `hidden`; `auto` lists only the errors when there are any, and `warningsNotListed` counts the warnings it left out - ask with `warning` to list them too), `scope` (`solution` by default, or a file-path substring; `/` and `\` read alike, case is ignored, a leading `/` anchors it at the solution folder and `File.cs:42` names one line), and `runSuppressors` (default `false`; runs the projects' DiagnosticSuppressors, as a real build does). An unknown `severityFloor` is rejected with the valid values. `scope` filters the result, not the work: every project is compiled either way. A scoped call says how far it reached in `scopeReach`, and is `inconclusive` when most project files it reaches are incomplete or it reaches none.
 - **`incompleteProjects`.** A project whose compilation cannot resolve its core references is not listed in the diagnostics; it is disclosed separately, with the number of diagnostics it took with it. A freshly created, never-built worktree reports every project there - that is the honest unrestored state, not a defect. `verdict: 'inconclusive'` and `reliable: false` say so, and one `dotnet restore` or `dotnet build` makes the tool work for the rest of the session. This verdict is deliberately rare: it fires only when a strict majority of projects are incomplete.
 - **Read the counts with their rules.** `incompleteRatio` and `suppressedDiagnosticsTotal` appear whenever even one project is incomplete. `suppressedDiagnosticsTotal` spans every severity and is not deduplicated, while `errorCount` counts errors only and is deduplicated across target frameworks - a total that dwarfs the visible counts means this measured a fraction of the solution.
 - **Cascade diagnostics.** A project that resolves its own references but depends on an incomplete project can list `CS0012`, `CS0234`, `CS0246` or `CS0518` although it compiles fine on a real build. Such entries stay listed but are marked `cascadeFromIncomplete: true`, the response counts them as `cascadeClassifiedCount`, and each incomplete project names its `affectedDependents`. Do not read `errorCount` as "N real errors" without this.
@@ -407,6 +410,7 @@ These lines land in your MCP client's stderr log. The server also prints a tool-
 | `warning: --db-path schema migration failed (<reason>); starting without a profile.` | The database exists but cannot be migrated. |
 | `warning: MCP profile resolution failed (<reason>); starting without a profile.` | The profile could not be read. |
 | `warning: ... aicb.mcp.json ...` | The optional config file was unreadable or invalid; defaults remain in effect. |
+| `Tool spec token(s) <tokens> matched no tool class or bundle id and were ignored[; nothing in the spec matched, so the lean core is served]. ...` | A token of `AICB_MCP_TOOLS` (or `ToolSpec`) names no tool class, bundle id, `lean` or `profile`. A tool name is listed as `<tool> (a tool of <ToolClass>)`, the spelling the spec takes. |
 | `MCP tool curation: ... active MCP profile=...; session auto-refresh=...; max response bytes=...; tool descriptions=full\|compact.` | The resolved tool pool/profile, auto-refresh mode, answer size ceiling and tool description mode for this process. |
 | `error: unknown MCP profile '<id>' (--mcp-profile). Available: <list>.` followed by `error: --mcp-profile '<id>' could not be applied (see above). Refusing to start on a different profile.` | **The only case in which the server does not start** (exit code 1). An explicitly pinned profile is never silently replaced by a different one. |
 | `note: the pinned MCP profile '<Name>' (<id>) is a built-in that is hidden in the GUI (deleted there); the server runs it anyway. ...` | The pin names a built-in profile you deleted in the GUI. The server starts on it; the note says how to restore it (`Show hidden`, `Restore Built-In`). |
@@ -447,8 +451,9 @@ Numeric limits you may meet in practice:
 | Background-refresh debounce | 15 seconds |
 | Registry load-gate wait | 45 seconds |
 | `tools/list` cache lifetime | 15 minutes |
+| Memory trim: quiet time before reserved memory is returned | 120 seconds (default; set per MCP profile) |
 
-The three timing values have environment-variable overrides: `AICB_MCP_STALENESS_WINDOW_MS`, `AICB_MCP_DEBOUNCE_MS` and `AICB_MCP_LOAD_WAIT_MS`. Each takes milliseconds; a zero, a negative or an unparseable value falls back to the built-in default rather than switching the behavior off.
+The three timing values have environment-variable overrides: `AICB_MCP_STALENESS_WINDOW_MS`, `AICB_MCP_DEBOUNCE_MS` and `AICB_MCP_LOAD_WAIT_MS`. Each takes milliseconds; a zero, a negative or an unparseable value falls back to the built-in default rather than switching the behavior off. The memory trim's delay follows the MCP profile, overridden by `AICB_MEMORY_TRIM_QUIET_MS` in the same way (see "The `Session` tab").
 
 ---
 

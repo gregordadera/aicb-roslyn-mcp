@@ -30,7 +30,7 @@ Header fields:
 | `Name` | `The display name of this MCP profile, shown in the profile list and reported by list_mcp_profiles.` |
 | Description | `A short description of this profile's purpose, shown under its name in the list.` |
 
-Header actions: `Add` (creates a new custom profile), `Show hidden`, `Export...`, `Import...`, `Reload` (discards unsaved editor edits). Footer actions: `Apply as Active`, `Save`, `Duplicate`, `Delete`, `Restore Built-In`, `Export as Built-In`. A copy made with `Duplicate` keeps the profile's auto-refresh mode.
+Header actions: `Add` (creates a new custom profile), `Show hidden`, `Export...`, `Import...`, `Reload` (discards unsaved editor edits). Footer actions: `Apply as Active`, `Save`, `Duplicate`, `Delete`, `Restore Built-In`, `Export as Built-In`. A copy made with `Duplicate` keeps the profile's auto-refresh mode and memory trim.
 
 Keyboard shortcuts: `Ctrl+S` saves, `Ctrl+N` creates a new profile, `Ctrl+D` duplicates the selected one, `F5` reloads from the database.
 
@@ -41,12 +41,12 @@ Keyboard shortcuts: `Ctrl+S` saves, `Ctrl+N` creates a new profile, `Ctrl+D` dup
 | `Default` | The everyday tool set across all nine task facets, with 18 long-tail tools withheld from the facet menus. Its shipped description says `24 core + 30 extras = 54 tools`. | `Reactive` |
 | `Full Select` | The complete tool set: all nine facets enabled without any menu narrowing. Its shipped description says `24 core + 48 extras = 72 tools`. The infrastructure and DB-entity tools stay opt-in via `AICB_MCP_TOOLS`. | `Reactive` |
 | `Local` | A small pool for a local model with a limited context window: navigation, change impact, tests, diagnostics, insights, metrics, dependency injection, side effects, the agent-hook installer and the XAML/AXAML markup fan-in. Its shipped description says `17 core + 13 extras = 30 tools`. Seven navigation-core tools are switched off (`usage_report`, `export_markdown`, `pack_for_task`, `measure`, `list_mcp_profiles`, `list_skills`, `docs`); they stay registered and one profile switch away. It is the only built-in that serves compact tool descriptions (see "Tools tab"). To use it, apply it as active here, or start the server with `aicb mcp --mcp-profile mcp-profile/local`. | `Reactive` |
-| `Refactoring Focus` | `Geared towards refactoring work: emphasizes structure, dependencies and change impact.` Enables the `Refactoring` facet - tool menu and working style. | `Reactive` |
-| `Debugging Focus` | `Geared towards debugging: emphasizes control flow, error handling and reproduction.` Enables the `Debugging` facet - tool menu and working style. | `Reactive` |
+| `Refactoring Focus` | `Geared towards refactoring work: emphasizes structure, dependencies and change impact.` Enables the `Refactoring` facet - tool menu and working style. It serves 32 tools: the 24 navigation-core tools plus `list_insights`, `get_insight`, `find_dead_code`, `symbol_metrics`, `instantiation_sites`, `resolve_injection`, `find_binding_usages` and `evaluate_change_set`. | `Reactive` |
+| `Debugging Focus` | `Geared towards debugging: emphasizes control flow, error handling and reproduction.` Enables the `Debugging` facet - tool menu and working style. It serves 32 tools: the 24 navigation-core tools plus `trace_flow`, `find_by_side_effects`, `find_by_event_subscription`, `find_by_code_traits`, `instantiation_sites`, `list_insights`, `get_insight` and `resolve_injection`. | `Reactive` |
 
 All five render every facet through the profile-wide `AI Optimized` context template in YAML notation and start with the auto-refresh mode `Reactive`.
 
-The 18 tools that `Default` withholds from its menus stay registered. All nine facets are already enabled in `Default`; to restore one of the withheld tools, expand its facet and check the tool (marked with the `recommended` badge), or switch to `Full Select`.
+The 18 tools that `Default` withholds from its menus stay registered, and so do the tools the two focus profiles leave out of their facet's menu: `list_skills` lists them under `outOfPool`, and `Full Select` serves them. An existing database receives these focus menus with the update unless you edited or hid the profile. All nine facets are already enabled in `Default`; to restore one of the withheld tools, expand its facet and check the tool (marked with the `recommended` badge), or switch to `Full Select`.
 
 Note: the tool counts in these descriptions are literal text shipped with the profiles and age with the tool catalog. The reliable count for the profile you have selected is the `Effective tools/list` readout on the `Tools` tab; the reliable list of everything the server knows is the `list_skills` tool, which groups tools into `inPool` and `outOfPool`.
 
@@ -57,7 +57,7 @@ Note: the tool counts in these descriptions are literal text shipped with the pr
 | `Facets` | The nine kinds of work: per facet its tool menu, its working style and its context template. |
 | `Tools` | Everything outside the facet menus - the navigation core, the opt-in bundles - plus the effective tool list they add up to, and whether the server lists full or compact tool descriptions. |
 | `Output` | Notation and token budget of this profile's MCP render. |
-| `Session` | How the MCP server keeps its analysis current, and who pays for that. |
+| `Session` | How the MCP server keeps its analysis current, and who pays for that; and when it gives memory back (`Memory Trim`). |
 | `Instructions` | What the server sends the LLM on connect: guidance styles, free text, and a live preview of both. |
 
 The editor remembers the tab you last had open; switching to another profile does not reset it.
@@ -206,7 +206,7 @@ Both are two ways of writing the same content; pick whichever the model or tool 
 | `Max output tokens` | Maximum output tokens for this profile's MCP render. Empty = inherit (the context template's budget, then the global one). Floored at 8000. A set value wins over the facet template's budget and forces trimming. Precedence: explicit call parameter > MCP profile > context template > global. |
 | `Max overshoot over budget (%)` | How far the template render may exceed the budget before over-budget selected types are dropped, as a percentage of the budget (ceiling = budget × (1 + percent/100)). Empty = inherit the active Pipeline Profile's percent. `0` = a hard cap; a large value effectively never drops a selected type. Clamped to 0-1000. |
 
-The overshoot setting applies to the `export_markdown` / `prepare_task` template render; the lean slice tools (`get_context`, `pack_for_task`, `explain_symbol`) keep their transport cap at the budget. Both settings affect the MCP render path only - GUI and CLI exports are unaffected. The panel adds: `Empty = inherit the active Pipeline Profile. Only bites under an active budget.`
+The overshoot setting applies to the `export_markdown` / `prepare_task` template render; an explicit `budget` on a `prepare_task` call is a ceiling that tolerates overshoot only when this profile sets a percent here. The lean slice tools (`get_context`, `pack_for_task`, `explain_symbol`) keep their transport cap at the budget. Both settings affect the MCP render path only - GUI and CLI exports are unaffected. The panel adds: `Empty = inherit the active Pipeline Profile. Only bites under an active budget.`
 
 ### Session tab - how fresh the facts are
 
@@ -229,6 +229,22 @@ The panel lists all three costs at once on purpose: the choice is a trade-off be
 > `Applies to the MCP server started with this profile active, and is read once at start - a change here takes effect after restarting the server (server_info reports the pending change). The AICB_MCP_AUTO_REFRESH environment variable overrides it for a single session.`
 
 Accepted values of `AICB_MCP_AUTO_REFRESH`: `off` (also `0`, `false`, `no`), `reactive`, and `proactive` (also `1`, `on`, `true`, `yes`). An unrecognized value is ignored, so a typo cannot switch a mode on.
+
+**`Memory Trim`:**
+
+> `An analysis and a burst of tool calls leave memory reserved in the server process. Once no tool call, load or refresh has run for this long, the server returns it to the system - a pause of about a third of a second.`
+
+Its tooltip adds that the server returns only what the process no longer uses, and only when at least 256 MB were allocated since the last time; a shorter delay frees memory sooner but pauses more often between calls.
+
+| Option | Meaning |
+|---|---|
+| `Default (120 s)` | The product default. A later version may change it; the profile then follows. |
+| `Own value` | A delay of this profile's own, entered under `Seconds of quiet`: a whole number from 1 to 86,400 (one day). |
+| `Off` | No trimming at all, also not after an analysis: the server keeps what it reserved for as long as it runs. The same as `AICB_MEMORY_TRIM=0`. |
+
+> `Takes effect at the next start of the MCP server with this profile; a running server keeps its value (server_info reports the pending change and shows the value in force). AICB_MEMORY_TRIM_QUIET_MS and AICB_MEMORY_TRIM override it for a single session.`
+
+The two variables act on two separate axes: `AICB_MEMORY_TRIM_QUIET_MS` sets the delay in milliseconds over the profile's seconds but does not switch on a trim the profile switches off; `AICB_MEMORY_TRIM=1` (or `on`, `true`) does. The shared server (`aicb serve`) serves several profiles from one process and uses the default unless a variable sets it. `server_info` ends with a `Memory trim:` line that names the value in force and where it came from.
 
 ### Instructions tab - what the server sends on connect
 
@@ -585,7 +601,7 @@ When a change takes effect:
 |---|---|
 | Immediately on save | Font family, font size/zoom, theme, the tooltip switch and the tooltip delay. |
 | At the next start of the app | Base path, LLM retry values, the theme in some individual panels. |
-| At the next start of the MCP server | The MCP tool set, the MCP instructions, the tool descriptions, the auto-refresh mode and usage recording (automatic skill sync is checked each time it would run), a profile's context-template assignment, and edited context templates and expansion strategies. The server resolves the template per call, but from the profiles and templates it read at its start. |
+| At the next start of the MCP server | The MCP tool set, the MCP instructions, the tool descriptions, the auto-refresh mode, the memory trim and usage recording (automatic skill sync is checked each time it would run), a profile's context-template assignment, and edited context templates and expansion strategies. The server resolves the template per call, but from the profiles and templates it read at its start. |
 | The next time a tab is opened | Default layer profile, default exclusion list, default graph layout. |
 
 Note: the application database is shared with the standalone MCP server. A schema update is applied by whichever host opens the database first after the update, and it applies to all instances that use that database at once. If you keep long-lived copies of the database, make sure they are backed up before you update.

@@ -97,6 +97,7 @@ All diagnostics go to stderr, never to the protocol channel. Whether you see the
 | `warning: MSBuild could not be registered (<reason>). analyze_solution/refresh_session will fail; the remaining tools stay usable.` | The MSBuild bootstrap failed. Analysis and session tools will not work; the rest of the tool surface does. |
 | `info: <note>` | MSBuild was registered, but not from the obvious place: when `DOTNET_ROOT` holds only SDKs newer than the runtime aicb runs on, aicb uses the newest SDK it can load from the other .NET installations it finds, and this line names it. MSBuild always comes from an installed .NET SDK; aicb ships no copy of its own. |
 | `MCP tool curation: <tool set>; spec=<spec>; active MCP profile=<profile>; session auto-refresh=<mode>; max response bytes=<n>; tool descriptions=<full\|compact>.` | Which pool is exposed right now (a static count under `AICB_MCP_TOOLS`, or the live profile count), the tool-set specification in effect, the profile, the session auto-refresh mode (`off`, `reactive` or `proactive`), the size ceiling of one answer, and whether the profile serves full or compact tool descriptions. |
+| `Tool spec token(s) <tokens> matched no tool class or bundle id and were ignored ...` | A warning right after that line when `AICB_MCP_TOOLS` (or `ToolSpec` in `aicb.mcp.json`) holds a token that names no tool class, bundle id, `lean` or `profile`; a tool name is listed with the tool class to write instead (see "`AICB_MCP_TOOLS`"). |
 
 Exit codes of the verb:
 

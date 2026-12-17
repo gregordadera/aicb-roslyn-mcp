@@ -49,6 +49,8 @@ Two tools let you inspect the cache:
 
 `server_info` lists every held session in its `SESSIONS` block - live or recalled, whether its loaded Roslyn solution is still held, projects, documents and last use - together with the session limits and the memory of the whole process. To free a solution's analysis before the time to live ends, call `close_session` (opt-in, in the `model-export` bundle; see its tool reference entry): it drops every cached session of that solution, and the next call that names the solution analyzes it again.
 
+Separately from the cache, the long-running server returns the memory an analysis or a burst of tool calls reserved once it has been quiet - no tool call, load or refresh - for 120 seconds by default; its `Memory trim:` line in `server_info` says whether this runs and with which delay. The delay is set per MCP profile (see "The `Session` tab").
+
 ### Configuring the session cache
 
 The cache parameters can be changed without rebuilding, in stages that are applied at server start. The cascade is **built-in defaults < `aicb.mcp.json` < environment variable**. The idle release time also has a value in the configuration database (the GUI setting), which sits below the file.

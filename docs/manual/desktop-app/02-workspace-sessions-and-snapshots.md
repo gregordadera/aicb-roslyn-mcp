@@ -69,7 +69,7 @@ Five cards show the state of the latest analysis:
 | Card | Main value | Sub-line | Tooltip |
 |---|---|---|---|
 | `Projects` | Number of projects | `.csproj files` | `Number of .csproj files (projects) in the Solution. The Roslyn workspace counts every MSBuild project entry in the .sln file.` |
-| `Classes` | Number of all types (classes + interfaces + enums) | `N interfaces, M enums` | `Number of class declarations in the Solution (all projects). Interfaces + enums are listed separately below the main value.` |
+| `Classes` | Number of all types (classes + interfaces + enums; a struct or record counts as a class, a delegate is not counted) | `N interfaces, M enums` | `Number of class declarations in the Solution (all projects). Interfaces + enums are listed separately below the main value.` |
 | `Methods` | Number of methods | `across all types` | `Number of method declarations across all types (class + interface + record + struct). Property getters/setters are counted too.` |
 | `Snapshots` | Number of snapshots | `auto + manual` | `Number of saved Solution Snapshots (automatic + manual). Snapshots are point-in-time captures for diff comparisons.` |
 | `Sessions` | Number of sessions | `recorded` | `Number of saved user Sessions (Selection + tree state + optional LLM run history) for this Solution.` |
