@@ -4,7 +4,7 @@ Versions follow `Major.Minor.Series.Build`. The build number rises by one for ev
 change that lands, so gaps between published versions are normal - not every build is
 released.
 
-## 0.5.620.1 (unreleased) - where each answer is declared, delegates as types, routes from your own attributes for CodeCivitas, memory given back when the server is quiet, and get_diagnostics scopes that work on Windows
+## 0.5.620.1 (2026-12-17) - where each answer is declared, delegates as types, routes from your own attributes for CodeCivitas, memory given back when the server is quiet, and get_diagnostics scopes that work on Windows
 
 **Who is affected.** Everyone on the MCP server: reconnect your client once, because the descriptions of 22 of the 54 default tools changed: `analyze_solution`, `calls_external`, `compare_with_previous`, `coverage_gaps`, `describe_api_surface`, `detect_circular_dependencies`, `find_by_event_subscription`, `find_by_side_effects`, `find_implementations`, `find_overrides`, `find_symbol`, `find_tests_for`, `find_usages`, `get_diagnostics`, `get_type_hierarchy`, `impact_of_change`, `instantiation_sites`, `prepare_task`, `review_context`, `server_info`, `solution_config_status` and `solution_metrics`. Outside the default pool, `diff_public_contract`, `diff_review`, `find_by_code_traits`, `find_by_concurrency_risk`, `find_by_resource_leak` and `semantic_diff` changed. The parameter texts of `get_diagnostics.scope`, `prepare_task.budget` and `find_by_resource_leak.disposableType` changed. No tool was added, removed or renamed, no parameter was added, removed or renamed, and no default or required parameter changed: the server still serves 54 tools by default, 72 in the lean core (Full Select) and 85 in all, 72 of them marked read-only.
 
