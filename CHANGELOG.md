@@ -4,6 +4,141 @@ Versions follow `Major.Minor.Series.Build`. The build number rises by one for ev
 change that lands, so gaps between published versions are normal - not every build is
 released.
 
+## 0.5.620.1 (unreleased) - where each answer is declared, delegates as types, routes from your own attributes for CodeCivitas, memory given back when the server is quiet, and get_diagnostics scopes that work on Windows
+
+**Who is affected.** Everyone on the MCP server: reconnect your client once, because the descriptions of 22 of the 54 default tools changed: `analyze_solution`, `calls_external`, `compare_with_previous`, `coverage_gaps`, `describe_api_surface`, `detect_circular_dependencies`, `find_by_event_subscription`, `find_by_side_effects`, `find_implementations`, `find_overrides`, `find_symbol`, `find_tests_for`, `find_usages`, `get_diagnostics`, `get_type_hierarchy`, `impact_of_change`, `instantiation_sites`, `prepare_task`, `review_context`, `server_info`, `solution_config_status` and `solution_metrics`. Outside the default pool, `diff_public_contract`, `diff_review`, `find_by_code_traits`, `find_by_concurrency_risk`, `find_by_resource_leak` and `semantic_diff` changed. The parameter texts of `get_diagnostics.scope`, `prepare_task.budget` and `find_by_resource_leak.disposableType` changed. No tool was added, removed or renamed, no parameter was added, removed or renamed, and no default or required parameter changed: the server still serves 54 tools by default, 72 in the lean core (Full Select) and 85 in all, 72 of them marked read-only.
+
+- **New environment variable:** `AICB_MEMORY_TRIM_QUIET_MS`, and `AICB_MEMORY_TRIM` now also takes `1`, `on` or `true` (see "Memory").
+- **Two focus profiles are smaller:** Refactoring Focus and Debugging Focus serve 32 tools each, down from 47 and 43 (see "MCP tool sets and profiles"). An agent pinned to one of them can lose a tool it called before.
+
+**Scripts that read these answers should check the following.** No field was removed or renamed. Some answers change in ways an old script can notice:
+
+- **`review_context` and `diff_review`:** `implementations` lists production implementers only, as `find_implementations` does; the new `testImplementationsFiltered` counts the test doubles left out.
+- **`get_diagnostics` with `scope`:** a scope written with `/` now matches on Windows, and a scope that reaches no project answers `verdict` `inconclusive` (`reliable` false) instead of a clean zero. The same diagnostic without a source location from two projects is now two rows, so `errorCount` can rise. Rows sort by file, then by line as a number.
+- **`get_type_hierarchy`** answers `resolvedKind` `delegate` for a delegate type, where it answered `not_found`. `find_symbol` lists delegate types. In exported Markdown, `META` `Classes` no longer counts delegates.
+- **`export_model`:** the text of `attributes[].args` leaves comments out: a comment between two tokens reads as one space, as whitespace already did. Route rows and `conventionalActions` change where a solution uses its own route attributes, `Name`, `Order` or empty templates, and routes from test projects are no longer listed.
+- **`find_by_resource_leak`:** a bare `disposableType` (`Pool`, `Pool<>`) now matches every generic construction of that type; `Pool<int>` matches only that one.
+- **Over a cap,** `coverage_gaps` and `detect_circular_dependencies` choose and order the rows they show differently (see "Other tools").
+- **`server_info`** ends with one more line, `Memory trim: ...`.
+- **Note texts** changed in many answers (projects without restore output, incomplete runs). A script that matches a note's wording may need updating.
+
+New fields and values:
+
+- **Where a row is declared:** `file` and `line` (or `files` for a partial type) on the rows of `find_symbol`, `find_implementations`, `find_tests_for` (of the test method) and `instantiation_sites`; `locations` in `find_overrides`; `baseChainLocations` and `derivedTypeLocations` in `get_type_hierarchy`.
+- **`find_implementations`:** `namesakes` when several declared interfaces share the queried name.
+- **`get_diagnostics`:** `scopeReach` (`projectsReached`, `incompleteReached`, `partlyMeasured`, `note`).
+- **`analyze_solution`** and the other answers that return the session (`refresh_session`, `inspect_session`, `list_sessions`, `remember_codebase`, `refresh_remembered`): `failedDesignTimeBuilds`.
+- **`solution_config_status`:** `designTimeBuildPlatform` (`platform`, `source`, `note`) when the solution's `.aicb.json` names a platform for loading.
+- **`semantic_diff`, `diff_review`, `diff_public_contract` and `solution_metrics`:** a leading `note` where the answer can mislead (see the sections below).
+- **`viaContract.contracts`** entries of `find_usages` and `impact_of_change` can carry `abstractBase: true`.
+- **`find_by_resource_leak`:** `factoryReturnTypeCount`.
+- **`detect_circular_dependencies`:** `namespacesWithWitness` on a cut witness list.
+- **`export_model`:** `basesRead: false` and `derivedAnonymous: true` on authorization, `project` (and `projectFile` for two same-named projects) on `diagnostics.unlocated` rows.
+- **Exported Markdown:** `Kind: delegate` and a `Signature:` line; a `META` line `Delegates`; a `TargetFrameworks:` line and a `<FRAMEWORK_DIFFERENCES>` block; in `format: tag` a `body_lines="N"` attribute on every `<FILE>` entry of `AUXILIARY_FILES` and `BUILD_AND_UI_FILES`.
+- **Counts can move.** Usage counts, `find_dead_code` and `impact_of_change` follow overrides, interfaces, base classes, reflection lookups, positional records, operators, collection expressions and XAML more completely (see "Who uses this symbol"), so they mostly rise, and fall where a namesake was counted before. `resolve_injection` can name another implementation for a factory registration.
+
+**After updating:**
+
+- **Saved data.** Snapshots and saved sessions written by an earlier version are analyzed again the first time they are reused.
+- **Focus profiles.** An existing database gets the new Refactoring Focus and Debugging Focus menus, unless you edited or hid these profiles.
+- **Mixed versions on one database.** The update adds a column to the configuration database; an older aicb that opens it afterwards reports schema drift in `server_info`.
+
+### Where each answer is declared
+
+- **Six navigation tools say where each row is declared.** `find_symbol`, `find_implementations`, `find_tests_for` and `instantiation_sites` rows carry `file` and `line` (`files` for a partial type; for an injection site, the line of its type). `find_overrides` adds `locations`, in the order of `items` (`null` for a row that merges several declarations), and `get_type_hierarchy` adds `baseChainLocations` and `derivedTypeLocations`, in the order of `baseChain` and `derivedTypes` (`null` for an outside base). An agent can open the code without a second search.
+- **`find_implementations`** keeps two same-named projects in two folders, and two file-local types of one name in two files, as separate rows; `project` appears only where two rows would otherwise read alike.
+- **File-local types** (`file class`) are read as such: the signature starts with `file`, `describe_api_surface` leaves them out even with `includeInternal`, and `find_dead_code` judges their methods as private ones.
+- **`compare_with_previous` and `diff_public_contract`** add a `note` whenever the baseline was saved by another aicb build. A baseline saved by 0.5.610.1 can show a file-local type as a removed internal type; the note says that the analyzer changed, not your code.
+
+### Delegates are types
+
+- A `delegate` declaration is a type of kind `delegate`. `find_symbol` finds it, with its signature as declared (variance and `where` clauses included); `get_type_hierarchy` answers it with empty lists; `describe_api_surface` lists its `Invoke` signature; `find_usages` and `impact_of_change` list the types that use it. `instantiation_sites` and `find_implementations` explain that a delegate is created where a lambda or method group is converted to it, which leaves no site to list.
+- **Exported Markdown** writes a delegate as its own block with `Kind: delegate` and a `Signature:` line, without the base type the compiler adds. A Markdown profile gives a delegate the detail levels of its Interface slot.
+
+### Who uses this symbol
+
+- **Properties and events reached through an interface or a base class.** `find_usages` and `impact_of_change` credit a property or event with the users of the interface member it implements and the base member it overrides (`viaContract`). `find_tests_for` lists a test that reads, writes, subscribes to or raises it through the interface or base as a `dispatch` (or `dispatch-via`) row; such a query used to answer no tests.
+- **Overrides in a chain.** A call the compiler binds to an override higher up the chain also counts for the overrides below it. A base class with the class's own simple name (`class Shape : Lib.Shape`) is followed, and a generic of another arity or an outside type of the same name is no longer taken for a base.
+- **Positional records.** `new R(1, 2)`, a target-typed `new(1, 2)`, `this(...)`, `base(...)` and a derived record's base call count as writers of the property each argument sets; positional patterns, deconstructions and `Deconstruct(out ...)` count as readers.
+- **Operators** are also found where the code does not write them: the `operator true` and `false` behind a user-defined `&&` and `||`, the element operators of a tuple comparison, and conversions applied by `foreach`, a spread, a compound assignment and `??`. A spread element (`[.. items]`) counts as a use of the enumerator and `Add` methods it calls, as `foreach` already did.
+- **Reflection by name.** A method looked up by name (`GetMethod`, `GetMember`, `InvokeMember`, `Expression.Call` and the like) counts inherited methods, follows the `BindingFlags` the lookup passes, and leaves out a base method a nearer one hides. Operators and accessors fetched by their metadata name count as used. On a type the code does not name, `find_dead_code` marks a method such a lookup can reach as `namedByDynamicCall`, and the `list_insights` finding `quality-dead-code-private` says the same.
+- **`explain_symbol`** tells callers apart by type, not by simple name, and on a property, field or event name it names the declaring type as `nearest` instead of a bare "not found" (as does `get_context`). `find_usages` counts only the type's own members as `selfReferences`.
+- **`calls_external`** finds an extension method call under the class that declares it (`Enumerable`, `MemoryExtensions`) as well as under its receiver type, listed once; the security finding of `list_insights` matches the same way.
+- **`review_context` and `diff_review`** rows carry the disclosures of the tools they summarize: production implementers only (`testImplementationsFiltered`), `namesakes` for a name several declarations share, and the warning about an incomplete run once, at the first row.
+
+### XAML
+
+- A `Storyboard.TargetProperty` path that names an attached property, a prefixed type written without `{x:Type}` (`TargetType="local:MyButton"`, `x:DataType`, Avalonia's `DataType`) and `{RelativeSource AncestorType=local:MyControl}` count as uses. A WPF `x:DataType` under the 2009 XAML namespace no longer names a type.
+- **Event handlers wired in XAML.** A handler of any delegate shape is recorded as called by its view and listed in `find_by_event_subscription`'s `markupWires`, which never lists a `{Binding}` target. `find_by_concurrency_risk` and `list_insights` no longer flag an `async void` handler that a view wires. In WPF and WinUI markup a static method is no longer taken for a handler.
+- A view whose `DataContext` binds to itself is recognized in more of the forms WPF accepts (a property element, a nested `RelativeSource`, `Mode=Self`), and same-named views in two namespaces are told apart by `x:Class`, so their bindings land on the right members.
+
+### Dependency injection
+
+- `resolve_injection` reads more registration forms: a method passed as the factory (named by its return type), a factory in parentheses, with `!` or cast, a null key or contract name in any spelling, `typeof(X)` keys, and names written with `@`. A configure callback is no longer taken for a factory. A factory that passes `null` to an optional dependency does not satisfy it.
+- A query with `?` in a type argument (`IOptions<Guid?>`) is judged per registration: for a value type `?` is another service, for a reference type it is only an annotation. Where that cannot be decided, the answer says unresolved instead of guessing. Own generic registration helpers are read with the call's type arguments, also across target frameworks.
+
+### get_diagnostics
+
+- **`scope`** reads `/` and `\` alike and ignores case; a leading `/` anchors it at the solution folder (`/Lib/` is not `tests/Lib/`), and `File.cs:42` lists that line only. An absolute folder under the solution is that folder. A diagnostic without a source location (such as CS5001) matches its project's name or folder; two such rows from two same-named projects carry `projectFile`.
+- A scoped call says how far it reached in `scopeReach`, and is `inconclusive` when most projects it reaches are incomplete, even where the solution as a whole loaded well.
+
+### Loading and incomplete runs
+
+- **Failed design-time builds** are named on the session (`failedDesignTimeBuilds`): the projects whose build failed and those whose COM references did not reach the compilation, with the way out. `aicb analyze` names unresolved COM references too.
+- **An unresolved assembly reference** in a design-time build is reported as warning `AICB1001` and the build is not cached until it resolves.
+- **No .NET SDK for the build host:** the error names the installations searched, a `global.json` key that can be the cause and, where aicb took its own MSBuild from elsewhere, that SDK. `aicb analyze` prints a failed load's cause instead of a stack trace (exit code 2, as before), and `aicb analyze` and `aicb call` print the note about an MSBuild found outside the default search, as `aicb mcp` did.
+- **A solution filter (`.slnf`) with a trailing comma or a comment**, which `dotnet build` accepts and the loader refuses, gets an error that says what to remove.
+- **Projects without restore output** are named, with what they cost, by a non-empty `find_usages`, `impact_of_change`, `find_production_dead` and `find_dead_code` (types), and by `find_by_resource_leak`, `find_by_side_effects`, `calls_external` and `find_by_code_traits`.
+- **`solution_metrics`** starts with a `note` when the run's core references did not resolve: `ceMax` and `caMax` can then be too low, while type, method and complexity counts stay complete.
+- **An empty answer for a `global::Type.Member` query** in `review_context`, `trace_flow`, `assert_absence` and `check_pattern_drift` names the types of that simple name that declare the member.
+- **Comparing a state with itself.** `semantic_diff`, `diff_review` and `diff_public_contract` start with a `note` when both sides are one state, because an empty diff there says nothing.
+- **Saved snapshots** are reused only under the exclusion list, layer and test profile they were made with: `aicb analyze --session-db` analyzes again after such an edit, and `recall_codebase` answers `stale: true` with the reason. A snapshot saved without that record (by the desktop app) is still reused, and the answer says its configuration was not compared. An unreadable `--layer-profile` ends `aicb analyze` with exit code 1 and one error line.
+- A solution with very deeply nested code is analyzed instead of crashing the server.
+
+### export_model: routes and authorization, for CodeCivitas
+
+- **Your own route attributes.** A route or HTTP method attribute your solution declares (deriving from `RouteAttribute` or an HTTP method attribute, or implementing the ASP.NET Core interfaces for them) is evaluated on controllers and actions, so its template and methods appear in `routes`. Classes from referenced assemblies and sessions restored from a snapshot are not evaluated, and the export says so.
+- **Routes follow ASP.NET Core more closely.** Routes are read from base classes, the nearest winning, and an inherited action is listed once. `[HttpGet("")]`, `[HttpGet(Name = "x")]` and `Order` are routes of their own. Routes in test projects, pipeline branches (`Map` on an application builder) and nested classes that are no controller and no possible base of one are no longer listed. `prefixKnown: false` marks more prefixes the export could not read: a constant that is no literal, a base class or route attribute not read, an area, a group made elsewhere.
+- **Authorization** reads `[Authorize]` and `[AllowAnonymous]` along base classes and overridden methods; `basesRead: false` marks a result a base not read could change, and `derivedAnonymous: true` a route on a base that a deriving controller serves anonymously.
+
+### Export (Markdown)
+
+- **A type of a multi-targeted project is written once,** with a `TargetFrameworks:` line and a `<FRAMEWORK_DIFFERENCES>` block for the members not every build declares alike. Such exports get much shorter; CLI, desktop app and MCP agree.
+- The YAML export carries an auxiliary file (`.props`, `.targets`, `global.json`, a README) as its exact text, and a file line can no longer end it early.
+- `architecture_overview` no longer calls a cut type legend or `LAYER_MAP` complete; it says what was cut.
+
+### Other tools
+
+- **`detect_circular_dependencies`:** past 50 witness pairs a cycle spreads its witnesses over its namespaces, the same in every run, and says how many namespaces they start in (`namespacesWithWitness`).
+- **`coverage_gaps`** over its cap of 200 shows the unreached methods first and counts found and shown apart.
+- **`find_by_resource_leak`** no longer reports a `using` inside a lambda that initializes a local.
+- **`prepare_task`:** an explicit `budget` is a ceiling, as the default is, unless the active MCP profile sets a tolerance.
+- **`list_insights` and `find_dead_code`:** a type whose newest build is kept while an older build is dead is listed as one row; `design-unused-type` marks a public type of a library as `publicApi`, as `find_dead_code` already did.
+
+### Memory
+
+- **The MCP server gives memory back when it is quiet.** After 120 seconds without a tool call, load or refresh, and once enough was allocated, it returns what a burst of calls reserved. `server_info` ends with a `Memory trim:` line (on or off, the delay and where it came from). The delay is set per MCP profile in the desktop app (MCP Profiles > Session > Memory Trim: default, own seconds or Off) or with `AICB_MEMORY_TRIM_QUIET_MS` (milliseconds); `AICB_MEMORY_TRIM=0` still switches trimming off, `AICB_MEMORY_TRIM=1` (`on`, `true`) switches it on over a profile's Off, and the delay variable does not switch on a trim a profile turned off. A profile's setting applies at the next start of the server with that profile (`server_info` reports a pending change); the shared server (`aicb serve`) uses the default and no longer asks for a restart after such an edit.
+- `impact_of_change` and `find_implementations` need less memory per call.
+
+### MCP tool sets and profiles
+
+- **Refactoring Focus and Debugging Focus serve 32 tools each** (the 24 core tools plus 8). A tool they dropped stays registered: `list_skills` lists it under `outOfPool`, and Full Select serves it.
+- **A mistyped `AICB_MCP_TOOLS` token** is named on stderr at start, and a call to a tool outside the active profile suggests `AICB_MCP_TOOLS=profile,<ToolClass>`.
+
+### Desktop app and CLI
+
+- **Importing master data or a constellation** (desktop app, `aicb import`, `import_constellation`): a JSON `null` on a property that must have a value reads as absent, so the default is kept instead of the save failing.
+- "Used By" in the details panel no longer lists callers of a same-named method for a type nobody references, and per-node detail presets keep two names that differ only in case apart. A solution restored from a saved snapshot shows absolute paths in the Path row.
+- **LLM runs:** a finding or evaluation marker inside a closed fenced code block of the model's answer is no longer read as a finding.
+- **`aicb call --db-path`** renders templates as the server does.
+- `aicb skills sync --help` says which skills a sync creates and that opt-in skills are written only by `aicb init --skills=all`.
+
+### Installation
+
+- **The release packages ship no `.pdb` files** (NuGet package, ZIP and installer). Stack traces still name type and method, without line numbers.
+- The bundled MCP C# SDK moved from 2.4.0 to 2.4.1 (see `THIRD-PARTY-NOTICES.txt`).
+- `SECURITY.md` says that loading a solution can download what a build target fetches, once per project that imports it.
+
 ## 0.5.610.1 (2026-12-10) - SAP Business One forms, the test classes behind each type for CodeCivitas, tests that pin a constant's text, and a call with an unknown argument is refused
 
 **Who is affected.** Everyone on the MCP server: reconnect your client once, because the descriptions or input schemas of 11 of the 54 default tools changed: `batch`, `calls_external`, `detect_circular_dependencies`, `find_by_side_effects`, `find_tests_for`, `find_unresolved_bindings`, `find_usages`, `impact_of_change`, `list_mcp_profiles`, `review_context` and `usage_report`. Outside the default pool, `find_god_objects` changed, and so did the input schema of `export_model`. No tool was removed or renamed, and no parameter was removed or renamed. Scripts and agents that send an argument a tool does not take must read the first point under "Scripts that read these answers": such a call is now refused instead of answered.
